@@ -1,0 +1,124 @@
+# LanguageHighway
+
+Does stopping at a related, better-supported **bridge language** help code-switching carry a
+low-resource South Asian language to English? First pair: target **Urdu**, bridge **Hindi**,
+both romanized (`urd_Latn`, `hin_Latn`), on Belebele.
+
+Two pipelines share one data split, one code-switching mixer and one evaluation:
+
+| | CSICL (main) | CSCL (stretch, toy scale) |
+|---|---|---|
+| What | Prompting: demonstrations translate a question gradually | LoRA continual training on code-switched text, then evaluation |
+| Baseline | target → English (original CSICL) | target ↔ English curriculum (original CSCL) |
+| Bridge version | target → target+bridge → bridge → bridge+English → English | target ↔ bridge and bridge ↔ English mixing |
+| Entry point | `python -m highway.csicl` | `python -m highway.cscl` |
+
+## Setup
+
+Python 3.10+ with `torch`, `transformers` (5.x), `datasets`, `peft`, `pyyaml`, `numpy`, `pytest`:
+
+```bash
+pip install torch transformers datasets peft pyyaml numpy pytest
+```
+
+Belebele (`facebook/belebele`) and the models download from Hugging Face on first use.
+
+## Run CSICL
+
+```bash
+# full run with the configured model (Qwen3-8B), all 750 test questions, 3 resamples
+python -m highway.csicl --config configs/urd_hin.yaml
+
+# the paper's protocol: the model writes its own gradual translation, then "The answer is X"
+python -m highway.csicl --config configs/urd_hin.yaml --mode generate
+```
+
+Useful flags: `--conditions csicl_direct csicl_bridge`, `--n-shots`, `--out`. A run resumes if
+`predictions.jsonl` already exists in its output folder.
+
+**Two answer modes.** `score` pre-fills "The answer is" and compares the log-probabilities of
+A/B/C/D. It is fast and never fails to parse, but the model never writes its own translation, so
+it measures whether ramp demonstrations help as context, not the full CSICL protocol. `generate`
+is the protocol from the paper (greedy decoding, answer parsed from the text); it is slow on a
+laptop and needs a strong model to follow the format.
+
+## Run CSCL
+
+```bash
+# arms in the config: direct (target<->English), bridge (target<->Hindi, Hindi<->English), mono (control)
+python -m highway.cscl --config configs/urd_hin.yaml --arm direct
+```
+
+Compare each arm with the untrained model: `python -m highway.csicl --config configs/urd_hin.yaml
+--model Qwen/Qwen3-0.6B --conditions zero_shot`. Training uses only Belebele passages in the
+`cscl-train` part of the split, never test or demo passages.
+
+## Run on the HPC (Torch)
+
+Real runs (Qwen3-8B, the full test set, CSCL beyond toy size) belong on a GPU. On CUDA the
+backend uses bf16 and fused attention automatically; nothing in the config changes. From the repo
+root on a Torch login node, with your Python environment active (Slurm passes it to the job):
+
+```bash
+export HF_HOME=/scratch/$USER/hf_cache   # models and Belebele download here, not to $HOME
+mkdir -p results                         # git-ignored, so a fresh clone lacks it; Slurm needs it for logs
+
+# 1. correctness check on the GPU node (cached-prefix scoring == plain forward pass)
+sbatch --account=<ACCOUNT> --gres=gpu:1 --cpus-per-task=4 --mem=32G --time=00:20:00 \
+  --job-name=lh-test --output=results/slurm-%j.out --wrap "python -m pytest tests -q"
+
+# 2. time a short CSICL run before the full one
+sbatch --account=<ACCOUNT> --gres=gpu:1 --cpus-per-task=8 --mem=64G --time=01:00:00 \
+  --job-name=lh-csicl --output=results/slurm-%j.out \
+  --wrap "python -m highway.csicl --config configs/urd_hin.yaml --limit 50"
+
+# 3. full CSICL run (score mode): 750 questions x (1 zero-shot + 3 conditions x 3 resamples)
+sbatch --account=<ACCOUNT> --gres=gpu:1 --cpus-per-task=8 --mem=64G --time=06:00:00 \
+  --job-name=lh-csicl --output=results/slurm-%j.out \
+  --wrap "python -m highway.csicl --config configs/urd_hin.yaml"
+
+# 4. CSCL arms, one job each, each evaluated on all four CSICL conditions
+for arm in direct bridge mono; do
+  sbatch --account=<ACCOUNT> --gres=gpu:1 --cpus-per-task=8 --mem=64G --time=04:00:00 \
+    --job-name=lh-cscl-$arm --output=results/slurm-%j.out \
+    --wrap "python -m highway.cscl --config configs/urd_hin.yaml --arm $arm --eval-conditions zero_shot fewshot_target csicl_direct csicl_bridge"
+done
+```
+
+Notes: a stopped CSICL job resumes from its `predictions.jsonl` if resubmitted with the same
+`--out`. Torch cancels jobs that leave the GPU idle, so do CPU-only work elsewhere. `generate` mode
+runs one question at a time through Hugging Face `generate` (the laptop needed 85-190 s per
+question even with a 0.6B model), so time it with `--limit` before a full run.
+
+## Outputs
+
+Each run writes to `results/<run_name>/<run>/`:
+
+- `config.json`: the resolved config
+- `predictions.jsonl`: one line per (condition, resample, question): prediction, gold, letter log-probs or generation, prompt length
+- `summary.json`: accuracy with 95% bootstrap CI per condition, accuracy per resample, and the paired gain of every condition over `csicl_direct` on the same questions
+- `prompt_<condition>_r<k>.txt`: the full first prompt of each condition and resample, for reading
+- CSCL runs add `train_meta.json`, `train_log.jsonl`, `corpus_sample.txt` and `adapter/` (LoRA weights)
+
+`results/` is git-ignored: outputs stay on the machine that produced them.
+
+## Another language pair
+
+Copy `configs/urd_hin.yaml` and change `run_name`, `target` and `bridge` to any Belebele variant
+codes (romanized: `hin_Latn`, `urd_Latn`, `ben_Latn`, `npi_Latn`, `sin_Latn`). Ramps and arms name
+languages by role (`target`, `bridge`, `english`), so they need no edits.
+
+## Layout
+
+```
+configs/urd_hin.yaml   split, CSICL conditions, CSCL arms
+highway/data.py        Belebele loading, alignment checks, passage-level split, demo sampling
+highway/mixing.py      rule-based code-switching and ramps
+highway/backends.py    Hugging Face backend: cached demo prefix, letter scoring, generation
+highway/csicl.py       prompting pipeline (entry point)
+highway/cscl.py        training pipeline (entry point)
+highway/metrics.py     accuracy, paired gains, bootstrap CIs
+tests/test_pipeline.py split, mixer and cache checks
+```
+
+Tests: `python -m pytest tests -q` (add `-k "not cached"` to skip the one that loads a model).

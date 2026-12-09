@@ -1,0 +1,69 @@
+"""Checks for the parts a silent bug would corrupt: the split, the mixer, the prompt cache.
+
+Run: python -m pytest tests -q        (the cache test loads Qwen3-0.6B; skip it with -k "not cached")
+"""
+
+import pytest
+
+from highway.config import load_config
+from highway.data import load_belebele, sample_demos, split_items
+from highway.mixing import build_units, mix_item, switched_units
+
+CFG = load_config("configs/urd_hin.yaml")
+LANGS = [CFG["target"], CFG["bridge"], CFG["english"]]
+
+
+@pytest.fixture(scope="module")
+def split():
+    return split_items(load_belebele(LANGS), **CFG["split"])
+
+
+def test_split_is_disjoint_and_fixed(split):
+    parts = [{it.passage_id for it in p} for p in (split.pool, split.train, split.test)]
+    assert not (parts[0] & parts[1] or parts[0] & parts[2] or parts[1] & parts[2])
+    assert len(split.pool) + len(split.train) + len(split.test) == 900
+    again = split_items(load_belebele(LANGS), **CFG["split"])
+    assert [it.idx for it in again.test] == [it.idx for it in split.test]
+
+
+def test_demos_come_from_pool_with_distinct_passages(split):
+    pool_ids = {it.idx for it in split.pool}
+    for seed in range(5):
+        demos = sample_demos(split.pool, 5, seed)
+        assert all(d.idx in pool_ids for d in demos)
+        assert len({d.passage_id for d in demos}) == 5
+
+
+def test_mix_endpoints(split):
+    it = split.test[0]
+    t, e = CFG["target"], CFG["english"]
+    assert mix_item(it, t, e, 0, seed=1, chunk_words=6) == it.text[t]
+    assert mix_item(it, t, e, 1, seed=1, chunk_words=6) == it.text[e]
+
+
+def test_mix_is_nested_across_ratios(split):
+    t, b = CFG["target"], CFG["bridge"]
+    for it in split.test[:20]:
+        n = len(build_units(it.text[t], it.text[b], 6))
+        sets = [switched_units(it, t, b, r, 7, n) for r in (0.25, 0.5, 0.75)]
+        assert sets[0] <= sets[1] <= sets[2]
+
+
+def test_cached_prefix_matches_full_forward(split):
+    torch = pytest.importorskip("torch")
+    from highway.backends import HFBackend
+    from highway.csicl import ANSWER_PREFILL, build_messages
+
+    be = HFBackend("Qwen/Qwen3-0.6B", dtype="float32", chat_template_kwargs={"enable_thinking": False},
+                   prefill_chunk=256)
+    cond = CFG["csicl"]["conditions"]["csicl_bridge"]
+    demos = sample_demos(split.pool, 1, 42)
+    for it in split.test[:3]:   # several questions in a row: the cache must be cropped back each time
+        msgs = build_messages(CFG, cond, demos, it, 42)
+        text = be.render(msgs, ANSWER_PREFILL)
+        pre, suf = be.split_ids(text, text.rfind(msgs[-1]["content"]))
+        cached = be.score(pre, suf)["letter_logprobs"]
+        with torch.no_grad():
+            logits = be.model(torch.tensor([pre + suf], device=be.device)).logits[0, -1].float()
+        full = torch.log_softmax(logits, -1)[be.letter_ids].tolist()
+        assert max(abs(x - y) for x, y in zip(cached, full)) < 1e-3, (cached, full)
