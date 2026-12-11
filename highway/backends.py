@@ -97,7 +97,9 @@ class HFBackend:
 
     def _reset_cache(self):
         if self._cache is not None:
-            self._cache.crop(len(self._prefix_ids))
+            extra = self._cache.get_seq_length() - len(self._prefix_ids)
+            if extra > 0:
+                self._cache.crop(-extra)
 
     @torch.no_grad()
     def score(self, prefix_ids: list[int], suffix_ids: list[int]) -> dict:
