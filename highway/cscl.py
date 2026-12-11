@@ -122,7 +122,8 @@ def train(cfg: dict, arm_name: str, out_dir: Path, tokens_per_phase: int | None 
                 f.write(d + "\n\n")
 
     device = pick_device()
-    model = AutoModelForCausalLM.from_pretrained(c["model"], dtype=torch.float32,
+    train_dtype = torch.bfloat16 if device == "cuda" else torch.float32
+    model = AutoModelForCausalLM.from_pretrained(c["model"], dtype=train_dtype,
                                                  attn_implementation=attn_implementation(device))
     model.config.use_cache = False
     # Without checkpointing, 4 x 512 tokens on a 0.6B model in float32 took 25 GB on the laptop.
@@ -189,6 +190,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", required=True)
     ap.add_argument("--arm", required=True, help="arm name from cscl.arms in the config")
+    ap.add_argument("--model", help="override cscl.model from config")
     ap.add_argument("--tokens-per-phase", type=int)
     ap.add_argument("--out", help="default results/<run_name>/cscl_<arm>_<model>")
     ap.add_argument("--no-eval", action="store_true", help="train only")
@@ -198,6 +200,8 @@ def main():
     args = ap.parse_args()
 
     cfg = load_config(args.config)
+    if args.model:
+        cfg["cscl"]["model"] = args.model
     model_tag = cfg["cscl"]["model"].split("/")[-1]
     out = Path(args.out) if args.out else Path("results") / cfg["run_name"] / f"cscl_{args.arm}_{model_tag}"
     adapter = train(cfg, args.arm, out, args.tokens_per_phase)
