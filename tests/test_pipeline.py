@@ -49,6 +49,31 @@ def test_mix_is_nested_across_ratios(split):
         assert sets[0] <= sets[1] <= sets[2]
 
 
+def test_bengali_bridge_differs_from_hindi_only_in_the_bridge(split):
+    """urd_ben must share urd_hin's settings, split, demos and every non-bridge prompt.
+
+    ben_Latn rows are in a different order from urd/hin/eng in Belebele, so this also
+    checks that the loader matches rows by question, not by position."""
+    import yaml
+    from highway.csicl import build_messages
+
+    shared = [{k: v for k, v in yaml.safe_load(open(f"configs/{n}.yaml")).items() if k not in ("run_name", "bridge")}
+              for n in ("urd_hin", "urd_ben")]
+    assert shared[0] == shared[1]
+    ben = load_config("configs/urd_ben.yaml")
+    bsplit = split_items(load_belebele([ben["target"], ben["bridge"], ben["english"]]), **ben["split"])
+    for part in ("pool", "train", "test"):
+        assert [it.idx for it in getattr(bsplit, part)] == [it.idx for it in getattr(split, part)]
+    t = CFG["target"]
+    assert all(a.text[t] == b.text[t] for a, b in zip(split.test, bsplit.test))
+    for cname, cond in CFG["csicl"]["conditions"].items():
+        demos_h, demos_b = sample_demos(split.pool, 5, 42), sample_demos(bsplit.pool, 5, 42)
+        assert [d.idx for d in demos_h] == [d.idx for d in demos_b]
+        same = (build_messages(CFG, cond, demos_h, split.test[0], 42)
+                == build_messages(ben, ben["csicl"]["conditions"][cname], demos_b, bsplit.test[0], 42))
+        assert same == (cname != "csicl_bridge"), cname
+
+
 def test_cached_prefix_matches_full_forward(split):
     torch = pytest.importorskip("torch")
     from highway.backends import HFBackend
