@@ -1,9 +1,12 @@
 """Belebele loading, cross-language alignment, and the fixed demo-pool / test split.
 
 Belebele (facebook/belebele) has one 900-question `test` split per language
-variant. Rows are parallel: row i is the same question in every variant. Some
-passages carry two questions, so the demo pool is held out by *passage*: no test
-question shares a passage with any possible demonstration.
+variant. Every variant has the same 900 questions, keyed by (link,
+question_number), but not always in the same row order: `ben_Latn` is shuffled
+relative to `eng_Latn`, `urd_Latn` and `hin_Latn`. Variants are therefore
+matched by key, in English's row order. Some passages carry two questions, so
+the demo pool is held out by *passage*: no test question shares a passage with
+any possible demonstration.
 """
 
 from __future__ import annotations
@@ -39,34 +42,45 @@ def lang_name(code: str) -> str:
 
 @dataclass
 class Item:
-    idx: int              # row index in Belebele, identical across language variants
+    idx: int              # row index in English's Belebele order (the same in every run)
     passage_id: str       # Belebele `link`; one link = one passage
     question_number: int
     answer: int           # 0-3, index of the correct option
     text: dict            # lang -> {"passage": str, "question": str, "options": [4 str]}
 
 
+REF_LANG = "eng_Latn"   # its row order defines Item.idx, whatever the target and bridge are
+
+
 def load_belebele(langs: list[str], cache_dir: str | None = None) -> list[Item]:
     """Load the given Belebele variants and zip them into parallel Items.
 
-    Fails loudly if the variants disagree on row order or on the gold answer.
+    Rows are matched by (link, question_number) and ordered as in English, so
+    Item.idx means the same question in every run. Fails loudly if a variant
+    lacks a question or disagrees on the gold answer.
     """
     from datasets import load_dataset
 
-    tables = {lang: load_dataset("facebook/belebele", lang, split="test", cache_dir=cache_dir)
-              for lang in dict.fromkeys(langs)}
-    ref_lang = next(iter(tables))
-    ref = tables[ref_lang]
+    load = lambda lang: load_dataset("facebook/belebele", lang, split="test", cache_dir=cache_dir)
+    tables = {lang: load(lang) for lang in dict.fromkeys(langs)}
+    ref = tables[REF_LANG] if REF_LANG in tables else load(REF_LANG)
+    keys = list(zip(ref["link"], ref["question_number"]))
+    assert len(set(keys)) == len(keys), f"{REF_LANG}: duplicate (link, question_number)"
+    rows = {}   # lang -> row index of each English key in that variant
+    for lang, tab in tables.items():
+        where = {(lk, qn): j for j, (lk, qn) in enumerate(zip(tab["link"], tab["question_number"]))}
+        missing = [k for k in keys if k not in where]
+        if missing or len(where) != len(keys):
+            raise ValueError(f"{lang} does not have the same questions as {REF_LANG} ({len(missing)} missing)")
+        rows[lang] = [where[k] for k in keys]
     items = []
     for i in range(len(ref)):
         r0 = ref[i]
         text = {}
         for lang, tab in tables.items():
-            r = tab[i]
-            if (r["link"], r["question_number"]) != (r0["link"], r0["question_number"]):
-                raise ValueError(f"row {i}: {lang} is not aligned with {ref_lang}")
+            r = tab[rows[lang][i]]
             if r["correct_answer_num"] != r0["correct_answer_num"]:
-                raise ValueError(f"row {i}: {lang} gold answer differs from {ref_lang}")
+                raise ValueError(f"row {i}: {lang} gold answer differs from {REF_LANG}")
             text[lang] = {
                 "passage": r["flores_passage"].strip(),
                 "question": r["question"].strip(),
