@@ -1,0 +1,74 @@
+# Target = romanized Urdu, bridge = romanized Bengali: the far-bridge counterpart of
+# urd_hin.yaml. Everything except run_name and bridge must stay identical to that file
+# (split, seeds, model, settings), so the two bridges are scored on the same questions
+# with the same demonstrations, and the direct-to-English baseline is the same run.
+run_name: urd_ben
+target: urd_Latn
+bridge: ben_Latn
+english: eng_Latn
+
+# One split, shared by both pipelines. Whole passages go to exactly one part.
+split:
+  n_pool_passages: 24     # CSICL demonstrations are drawn from these (43 questions with seed 0)
+  n_train_passages: 60    # CSCL training text comes from these
+  seed: 0                 # fixes the test set; do not change between runs you want to compare
+
+csicl:
+  model: Qwen/Qwen3-8B
+  chat_template_kwargs: {enable_thinking: false}   # Qwen3 only; drop for other models
+  mode: score             # score = letter log-probs after "The answer is"; generate = CSICL protocol
+  max_new_tokens: 2048    # generate mode: room for the model's own 4-step translation + answer
+  n_shots: 5              # paper default
+  n_resamples: 3          # demo resamples per ramp condition (zero-shot runs once)
+  demo_seed: 42           # resample r uses seed demo_seed + r (paper uses 42)
+  chunk_words: 6          # mixing unit size in words; 0 = switch whole sentences
+  limit: null             # first N test questions only (quick test runs)
+  n_boot: 2000
+  baseline: csicl_direct
+  conditions:
+    zero_shot:
+      steps: []
+    fewshot_target:       # same demo questions, target language only, no ramp
+      steps: [[target, target, 0]]
+    csicl_direct:         # original CSICL: target -> English
+      instruction: "Let's gradually translate this {target} query into {english}, then think in {english}, and finally answer the question."
+      steps:
+        - [target, english, 0]
+        - [target, english, 0.25]
+        - [target, english, 0.5]
+        - [target, english, 0.75]
+        - [target, english, 1]
+    csicl_bridge:         # two-stage: target -> target+bridge -> bridge -> bridge+English -> English
+      instruction: "Let's gradually translate this {target} query into {bridge} and then into {english}, then think in {english}, and finally answer the question."
+      steps:
+        - [target, bridge, 0]
+        - [target, bridge, 0.5]
+        - [bridge, english, 0]
+        - [bridge, english, 0.5]
+        - [bridge, english, 1]
+
+cscl:
+  model: Qwen/Qwen3-0.6B
+  max_len: 512            # tokens per training sequence
+  batch_size: 4           # sequences per optimizer step
+  micro_batch_size: 1     # sequences per forward pass (gradient accumulation makes up the rest)
+  lr: 2.0e-4
+  lora: {r: 16, alpha: 32, dropout: 0.05}
+  tokens_per_phase: 60000 # every arm sees the same number of tokens in each phase
+  seed: 0
+  arms:
+    direct:               # original CSCL: target <-> English
+      phases:
+        - {name: token_cs, chunk_words: 3, ratios: [0.25, 0.5, 0.75], pairs: [[target, english]]}
+        - {name: sentence_cs, chunk_words: 0, ratios: [0.5], pairs: [[target, english]]}
+        - {name: mono, mono: [target]}
+    bridge:               # two-stage: target <-> bridge, then bridge <-> English
+      phases:
+        - {name: token_cs, chunk_words: 3, ratios: [0.25, 0.5, 0.75], pairs: [[target, bridge], [bridge, english]]}
+        - {name: sentence_cs, chunk_words: 0, ratios: [0.5], pairs: [[target, bridge], [bridge, english]]}
+        - {name: mono, mono: [target]}
+    mono:                 # control: same passages and token budget, no code-switching
+      phases:
+        - {name: mono_1, mono: [target, english]}
+        - {name: mono_2, mono: [target, english]}
+        - {name: mono, mono: [target]}
