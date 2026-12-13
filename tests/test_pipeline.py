@@ -94,3 +94,46 @@ def test_cached_prefix_matches_full_forward(split):
             logits = be.model(torch.tensor([pre + suf], device=be.device)).logits[0, -1].float()
         full = torch.log_softmax(logits, -1)[be.letter_ids].tolist()
         assert max(abs(x - y) for x, y in zip(cached, full)) < 1e-3, (cached, full)
+
+
+def test_lr_schedule_constant_matches_old_runs_and_linear_decays():
+    from highway.cscl import lr_factor
+    total, warmup = 90, 4
+    assert [lr_factor(s, warmup, total, "constant") for s in range(total)] == \
+           [min(1.0, (s + 1) / warmup) for s in range(total)]   # the schedule of R5-R11
+    lin = [lr_factor(s, warmup, total, "linear") for s in range(total)]
+    assert lin[warmup - 1] == 1.0 and all(a >= b for a, b in zip(lin[warmup:], lin[warmup + 1:])) and lin[-1] > 0
+
+
+def test_extra_corpus_items_mix_and_count(tmp_path):
+    """Extra passages behave like Belebele passages in the mixer and in CSCL's document builder."""
+    import json
+    from highway.cscl import phase_documents
+    from highway.extra_corpus import load_extra
+    rows = [{"id": f"x{i}", "source": "test", "text": {
+        "urd_Latn": f"yeh pehla jumla {i} hay. yeh doosra jumla hay.",
+        "hin_Latn": f"yah pahla vaakya {i} hai. yah doosra vaakya hai.",
+        "eng_Latn": f"this is first sentence {i}. this is the second sentence."}} for i in range(3)]
+    path = tmp_path / "extra.jsonl"
+    path.write_text("\n".join(json.dumps(r) for r in rows) + "\n")
+    items = load_extra(str(path), ["urd_Latn", "hin_Latn", "eng_Latn"])
+    assert len(items) == 3 and items[0].passage_id == "extra:x0" and items[0].idx >= 100_000
+    mixed = mix_item(items[0], "urd_Latn", "eng_Latn", 0.5, seed=1, chunk_words=3)["passage"]
+    assert mixed != items[0].text["urd_Latn"]["passage"] and mixed != items[0].text["eng_Latn"]["passage"]
+
+    class WordTok:   # one token per word is enough for the budget logic
+        def encode(self, s, add_special_tokens=False):
+            return s.split()
+    counts = {}
+    phase = {"name": "sentence_cs", "chunk_words": 0, "ratios": [0.5], "pairs": [["urd_Latn", "hin_Latn"]]}
+    docs = phase_documents(phase, items, WordTok(), budget=200, seed=0, counts=counts)
+    assert sum(counts.values()) == len(docs) and set(counts) == {it.passage_id for it in items}
+    with pytest.raises(ValueError):
+        load_extra(str(path), ["urd_Latn", "ben_Beng"])
+
+
+def test_romanizer_keeps_vowel_signs_and_maps_script_punctuation():
+    from highway.extra_corpus import _DIGITS, _PUNCT, _split_token
+    assert _split_token("करना,") == ("", "करना", ",")       # regex \W would cut the final vowel sign
+    assert _split_token("(বাংলা)।") == ("(", "বাংলা", ")।")
+    assert "کیا؟ ۲۰۲۳।".translate(_PUNCT).translate(_DIGITS) == "کیا? 2023."
