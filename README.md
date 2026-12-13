@@ -2,9 +2,11 @@
 
 Does stopping at a related, better-supported **bridge language** help code-switching carry a
 low-resource South Asian language to English? Target **Urdu**, romanized (`urd_Latn`), on
-Belebele, with two bridges: **Hindi** (`hin_Latn`, close to Urdu; `configs/urd_hin.yaml`) and
-**Bengali** (`ben_Latn`, farther; `configs/urd_ben.yaml`). The two configs differ only in the
-bridge, so both bridges are scored on the same questions with the same demonstrations.
+Belebele, with three bridges: **Hindi** (`hin_Latn`, close to Urdu; `configs/urd_hin.yaml`),
+**Bengali** romanized (`ben_Latn`, farther; `configs/urd_ben.yaml`) and **Bengali** in its own
+script (`ben_Beng`; `configs/urd_ben_beng.yaml`), which changes only the bridge's script. The
+configs differ only in the bridge, so all bridges are scored on the same questions with the same
+demonstrations.
 
 Two pipelines share one data split, one code-switching mixer and one evaluation:
 
@@ -107,7 +109,8 @@ Each run writes to `results/<run_name>/<run>/`:
 ## Another language pair
 
 Copy `configs/urd_hin.yaml` and change `run_name`, `target` and `bridge` to any Belebele variant
-codes (romanized: `hin_Latn`, `urd_Latn`, `ben_Latn`, `npi_Latn`, `sin_Latn`). Ramps and arms name
+codes (romanized: `hin_Latn`, `urd_Latn`, `ben_Latn`, `npi_Latn`, `sin_Latn`; native script, e.g.
+`ben_Beng`). Ramps and arms name
 languages by role (`target`, `bridge`, `english`), so they need no edits. Keep `split` and the seeds
 unchanged to stay comparable with the other pairs. Variants are matched by question, not by row:
 `ben_Latn` lists the same 900 questions in a different order, and `Item.idx` follows English's order.
@@ -119,7 +122,8 @@ To compare two runs question by question (e.g. Hindi vs Bengali bridge):
 
 ```
 configs/urd_hin.yaml   split, CSICL conditions, CSCL arms (bridge Hindi)
-configs/urd_ben.yaml   the same, bridge Bengali
+configs/urd_ben.yaml   the same, bridge Bengali (romanized)
+configs/urd_ben_beng.yaml the same, bridge Bengali (Bengali script)
 highway/data.py        Belebele loading, alignment checks, passage-level split, demo sampling
 highway/mixing.py      rule-based code-switching and ramps
 highway/backends.py    Hugging Face backend: cached demo prefix, letter scoring, generation
