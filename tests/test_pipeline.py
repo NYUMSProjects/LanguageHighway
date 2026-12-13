@@ -76,6 +76,39 @@ def test_bengali_bridge_differs_from_hindi_only_in_the_bridge(split, other):
         assert same == (cname != "csicl_bridge"), cname
 
 
+@pytest.mark.parametrize("other,name", [("ory_ben_beng", "Odia"), ("asm_ben_beng", "Assamese")])
+def test_new_target_differs_from_urdu_only_in_the_target(split, other, name):
+    """Candidate targets (native script, Bengali-script bridge) must share urd_ben_beng's settings,
+    split and demo questions, and every prompt must name the target, never Urdu.
+
+    asm_Beng rows are in a different order from English in Belebele, so this also checks that
+    the loader matches rows by question."""
+    import yaml
+    from highway.csicl import build_messages
+    from highway.data import lang_name
+
+    shared = [{k: v for k, v in yaml.safe_load(open(f"configs/{n}.yaml")).items() if k not in ("run_name", "target")}
+              for n in ("urd_ben_beng", other)]
+    assert shared[0] == shared[1]
+    cfg = load_config(f"configs/{other}.yaml")
+    tsplit = split_items(load_belebele([cfg["target"], cfg["bridge"], cfg["english"]]), **cfg["split"])
+    for part in ("pool", "train", "test"):
+        assert [it.idx for it in getattr(tsplit, part)] == [it.idx for it in getattr(split, part)]
+    assert [it.answer for it in tsplit.test] == [it.answer for it in split.test]
+    for seed in (42, 43, 44):
+        assert [d.idx for d in sample_demos(tsplit.pool, 5, seed)] == [d.idx for d in sample_demos(split.pool, 5, seed)]
+    demos, item = sample_demos(tsplit.pool, 5, 42), tsplit.test[0]
+    for cname, cond in cfg["csicl"]["conditions"].items():
+        text = "\n".join(m["content"] for m in build_messages(cfg, cond, demos, item, 42))
+        assert item.text[cfg["target"]]["passage"] in text, cname
+        assert "Urdu" not in text and cfg["target"] not in text, cname
+        if cond.get("instruction"):
+            assert f"translate this {name} query" in text, cname
+    assert lang_name(cfg["target"]) == name
+    with pytest.raises(KeyError):
+        lang_name("bho_Deva")   # not in Belebele; an unknown code must not reach a prompt
+
+
 def test_cached_prefix_matches_full_forward(split):
     torch = pytest.importorskip("torch")
     from highway.backends import HFBackend
