@@ -57,6 +57,22 @@ Compare each arm with the untrained model: `python -m highway.csicl --config con
 --model Qwen/Qwen3-0.6B --conditions zero_shot`. Training uses only Belebele passages in the
 `cscl-train` part of the split, never test or demo passages.
 
+**More training text.** 60 Belebele passages are too few: at 60k tokens per phase each is seen
+about 5-10 times per phase. `highway/extra_corpus.py` builds an n-way parallel corpus from IN22
+(IndicTrans2's benchmark, CC-BY-4.0, gated on Hugging Face: request access first), drops sentences
+that share a word 8-gram with any Belebele item, and romanizes Urdu, Hindi and Bengali with a
+Belebele word lexicon (demo-pool and CSCL-train passages only) plus IndicXlit (`pip install
+ctranslate2`). Evaluation stays on the Belebele test set.
+
+```bash
+python -m highway.extra_corpus check-romanizer          # spelling vs Belebele's own romanization
+python -m highway.extra_corpus build --out data/extra/in22.jsonl
+python -m highway.cscl --config configs/urd_hin.yaml --arm bridge \
+  --extra-corpus data/extra/in22.jsonl --lr 5e-5 --lr-schedule linear --out results/urd_hin/cscl_bridge_in22
+```
+
+`train_meta.json` records how many documents each passage produced per phase.
+
 ## Run on the HPC (Torch)
 
 Real runs (Qwen3-8B, the full test set, CSCL beyond toy size) belong on a GPU. On CUDA the
@@ -129,8 +145,9 @@ highway/mixing.py      rule-based code-switching and ramps
 highway/backends.py    Hugging Face backend: cached demo prefix, letter scoring, generation
 highway/csicl.py       prompting pipeline (entry point)
 highway/cscl.py        training pipeline (entry point)
+highway/extra_corpus.py extra CSCL text: IN22, overlap filter, romanization (entry point)
 highway/metrics.py     accuracy, paired gains, bootstrap CIs, cross-run comparison
-tests/test_pipeline.py split, mixer, cache and Hindi-vs-Bengali comparability checks
+tests/test_pipeline.py split, mixer, cache, bridge comparability, LR schedule, extra corpus
 ```
 
 Tests: `python -m pytest tests -q` (add `-k "not cached"` to skip the one that loads a model).
