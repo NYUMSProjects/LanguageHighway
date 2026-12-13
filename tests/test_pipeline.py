@@ -49,8 +49,10 @@ def test_mix_is_nested_across_ratios(split):
         assert sets[0] <= sets[1] <= sets[2]
 
 
-def test_bengali_bridge_differs_from_hindi_only_in_the_bridge(split):
-    """urd_ben must share urd_hin's settings, split, demos and every non-bridge prompt.
+@pytest.mark.parametrize("other", ["urd_ben", "urd_ben_beng"])
+def test_bengali_bridge_differs_from_hindi_only_in_the_bridge(split, other):
+    """urd_ben (romanized) and urd_ben_beng (Bengali script) must share urd_hin's settings,
+    split, demos and every non-bridge prompt.
 
     ben_Latn rows are in a different order from urd/hin/eng in Belebele, so this also
     checks that the loader matches rows by question, not by position."""
@@ -58,9 +60,9 @@ def test_bengali_bridge_differs_from_hindi_only_in_the_bridge(split):
     from highway.csicl import build_messages
 
     shared = [{k: v for k, v in yaml.safe_load(open(f"configs/{n}.yaml")).items() if k not in ("run_name", "bridge")}
-              for n in ("urd_hin", "urd_ben")]
+              for n in ("urd_hin", other)]
     assert shared[0] == shared[1]
-    ben = load_config("configs/urd_ben.yaml")
+    ben = load_config(f"configs/{other}.yaml")
     bsplit = split_items(load_belebele([ben["target"], ben["bridge"], ben["english"]]), **ben["split"])
     for part in ("pool", "train", "test"):
         assert [it.idx for it in getattr(bsplit, part)] == [it.idx for it in getattr(split, part)]
