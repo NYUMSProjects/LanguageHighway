@@ -1,0 +1,13 @@
+run,target,bridge,bridge_script,cluster,model,mode,n_questions,condition,accuracy_pct,ci95_low_pct,ci95_high_pct,mean_prompt_tokens,gain_vs_direct_pts,gain_ci95_low_pts,gain_ci95_high_pts
+urd_hin,urd_Latn,hin_Latn,human-romanized,Burst,Qwen/Qwen3-8B,score,750,zero_shot,50.7,,,,,,
+urd_hin,urd_Latn,hin_Latn,human-romanized,Burst,Qwen/Qwen3-8B,score,750,fewshot_target,54.9,,,,,,
+urd_hin,urd_Latn,hin_Latn,human-romanized,Burst,Qwen/Qwen3-8B,score,750,csicl_direct,52.8,,,,,,
+urd_hin,urd_Latn,hin_Latn,human-romanized,Burst,Qwen/Qwen3-8B,score,750,csicl_bridge,53.0,,,,0.2,,
+urd_tam,urd_Latn,tam_Taml,native,Torch L40S,Qwen/Qwen3-8B,score,750,zero_shot,51.2,47.6,54.7,351,,,
+urd_tam,urd_Latn,tam_Taml,native,Torch L40S,Qwen/Qwen3-8B,score,750,fewshot_target,54.9,51.6,58.4,2153,,,
+urd_tam,urd_Latn,tam_Taml,native,Torch L40S,Qwen/Qwen3-8B,score,750,csicl_direct,52.9,49.7,56.3,7040,,,
+urd_tam,urd_Latn,tam_Taml,native,Torch L40S,Qwen/Qwen3-8B,score,750,csicl_bridge,49.8,46.4,53.2,13388,-3.1,-5.0,-1.2
+urd_tamlatn,urd_Latn,tam_Latn,rule-romanized,Torch L40S,Qwen/Qwen3-8B,score,750,zero_shot,51.1,47.5,54.5,351,,,
+urd_tamlatn,urd_Latn,tam_Latn,rule-romanized,Torch L40S,Qwen/Qwen3-8B,score,750,fewshot_target,54.9,51.6,58.4,2153,,,
+urd_tamlatn,urd_Latn,tam_Latn,rule-romanized,Torch L40S,Qwen/Qwen3-8B,score,750,csicl_direct,52.9,49.6,56.2,7040,,,
+urd_tamlatn,urd_Latn,tam_Latn,rule-romanized,Torch L40S,Qwen/Qwen3-8B,score,750,csicl_bridge,50.7,47.2,54.0,8157,-2.2,-3.7,-0.8
