@@ -6,3 +6,4 @@ __pycache__/
 results/
 # built CSCL corpora (derived from gated IN22; rebuild with python -m highway.extra_corpus build)
 data/extra/
+*.env*
