@@ -127,9 +127,17 @@ Each run writes to `results/<run_name>/<run>/`:
 Copy `configs/urd_hin.yaml` and change `run_name`, `target` and `bridge` to any Belebele variant
 codes (romanized: `hin_Latn`, `urd_Latn`, `ben_Latn`, `npi_Latn`, `sin_Latn`; native script, e.g.
 `ben_Beng`). Ramps and arms name
-languages by role (`target`, `bridge`, `english`), so they need no edits. Keep `split` and the seeds
+languages by role (`target`, `bridge`, `english`), so they need no edits; instructions and step labels
+take the language's name from `LANG_NAMES` in `highway/data.py`, and a code missing there stops the
+run. Keep `split` and the seeds
 unchanged to stay comparable with the other pairs. Variants are matched by question, not by row:
-`ben_Latn` lists the same 900 questions in a different order, and `Item.idx` follows English's order.
+`ben_Latn` and `asm_Beng` list the same 900 questions in a different order, and `Item.idx` follows
+English's order.
+
+Candidate targets for the Bengali bridge: `configs/ory_ben_beng.yaml` (Odia, `ory_Orya`) and
+`configs/asm_ben_beng.yaml` (Assamese, `asm_Beng`, same script as Bengali). Belebele has them in
+native script only, so the bridge is `ben_Beng`. Screen them first on the conditions that do not use
+the bridge: `python -m highway.csicl --config configs/ory_ben_beng.yaml --conditions zero_shot fewshot_target`.
 
 To compare two runs question by question (e.g. Hindi vs Bengali bridge):
 `python -m highway.metrics <run folder> <run folder> --baseline urd_hin:csicl_bridge`.
@@ -140,6 +148,7 @@ To compare two runs question by question (e.g. Hindi vs Bengali bridge):
 configs/urd_hin.yaml   split, CSICL conditions, CSCL arms (bridge Hindi)
 configs/urd_ben.yaml   the same, bridge Bengali (romanized)
 configs/urd_ben_beng.yaml the same, bridge Bengali (Bengali script)
+configs/ory_ben_beng.yaml, asm_ben_beng.yaml  candidate targets Odia, Assamese; bridge Bengali (script)
 highway/data.py        Belebele loading, alignment checks, passage-level split, demo sampling
 highway/mixing.py      rule-based code-switching and ramps
 highway/backends.py    Hugging Face backend: cached demo prefix, letter scoring, generation
