@@ -96,6 +96,8 @@ class HFBackend:
         self._prefix_ids = prefix_ids
 
     def _reset_cache(self):
+        # Drop everything past the prefix. Use the negative form (number of tokens to remove):
+        # transformers 5.4 also accepted a positive target length, but 5.27+ rejects it.
         if self._cache is not None:
             extra = self._cache.get_seq_length() - len(self._prefix_ids)
             if extra > 0:

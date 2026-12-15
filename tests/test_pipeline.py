@@ -129,6 +129,36 @@ def test_cached_prefix_matches_full_forward(split):
         assert max(abs(x - y) for x, y in zip(cached, full)) < 1e-3, (cached, full)
 
 
+def test_all_configs_differ_from_hindi_only_in_languages():
+    """Every config must share urd_hin's split, seeds, model and settings, so runs across
+    targets and bridges are scored on the same questions with the same demonstrations."""
+    import glob
+    from pathlib import Path
+
+    import yaml
+
+    langs = ("run_name", "target", "bridge")
+    base = {k: v for k, v in yaml.safe_load(open("configs/urd_hin.yaml")).items() if k not in langs}
+    for path in sorted(glob.glob("configs/*.yaml")):
+        cfg = yaml.safe_load(open(path))
+        assert cfg["run_name"] == Path(path).stem, path
+        assert {k: v for k, v in cfg.items() if k not in langs} == base, path
+
+
+def test_romanizers_casual_spellings():
+    """Spot checks of the rule-based romanizers behind tam_Latn and mal_Latn."""
+    from highway.romanize import romanize_malayalam, romanize_tamil
+
+    tamil = {"தமிழ்": "thamizh", "நான்": "naan", "எங்கள்": "engal", "வேண்டும்": "vendum",
+             "அன்பு": "anbu", "பேச்சு": "pechu", "காற்று": "kaatru", "பத்து": "patthu"}
+    malayalam = {"മലയാളം": "malayaalam", "ആണ്": "aanu", "എന്റെ": "ente", "കുട്ടി": "kutti",
+                 "നിങ്ങൾ": "ningal", "വെള്ളം": "vellam", "ചന്ദ്രൻ": "chandran", "പാമ്പ്": "paampu"}
+    for word, want in tamil.items():
+        assert romanize_tamil(word) == want, (word, romanize_tamil(word))
+    for word, want in malayalam.items():
+        assert romanize_malayalam(word) == want, (word, romanize_malayalam(word))
+    mixed = "Belebele 2024: மலர், മലർ."
+    assert romanize_tamil(mixed).startswith("Belebele 2024: malar")   # Latin text and digits pass through
 def test_lr_schedule_constant_matches_old_runs_and_linear_decays():
     from highway.cscl import lr_factor
     total, warmup = 90, 4
