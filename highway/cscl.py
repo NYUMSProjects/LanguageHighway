@@ -204,7 +204,16 @@ def main():
         cfg["cscl"]["model"] = args.model
     model_tag = cfg["cscl"]["model"].split("/")[-1]
     out = Path(args.out) if args.out else Path("results") / cfg["run_name"] / f"cscl_{args.arm}_{model_tag}"
-    adapter = train(cfg, args.arm, out, args.tokens_per_phase)
+    # A requeued job (e.g. a reclaimed cloud node) restarts from the top: skip finished work.
+    # Evaluation itself resumes from predictions.jsonl, so it must reuse the same adapter.
+    if (out / f"eval_{args.eval_mode}" / "summary.json").exists():
+        print(f"skip: {out} already evaluated")
+        return
+    if (out / "train_meta.json").exists() and (out / "adapter").is_dir():
+        adapter = out / "adapter"
+        print(f"reusing trained adapter {adapter}")
+    else:
+        adapter = train(cfg, args.arm, out, args.tokens_per_phase)
     if args.no_eval:
         return
 

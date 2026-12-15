@@ -164,6 +164,9 @@ def main():
             print(f"note: baseline {c['baseline']} not run, so no gains are reported")
     tag = c["model"].split("/")[-1] + ("+" + Path(c["adapter"]).name if c.get("adapter") else "")
     out = Path(args.out) if args.out else Path("results") / cfg["run_name"] / f"csicl_{c['mode']}_{tag}"
+    if (out / "summary.json").exists():   # a requeued job restarts from the top: skip finished runs
+        print(f"skip: {out} already has summary.json")
+        return
     summary = run(cfg, out)
     print(json.dumps(summary, indent=2))
     print(f"saved to {out}")

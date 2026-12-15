@@ -1,0 +1,177 @@
+% =====================================================================================
+% LanguageHighway bridge experiments: ALL results: CSICL score, CSCL, CSICL generate (Qwen3-8B / Qwen3-0.6B)
+% STATUS as of 2026-12-14 20:45 ET
+%   FINAL   Table 0 (CSICL score mode, Qwen3-8B, 750 questions, Torch): all 6 pairs.
+%   FINAL   Table 1 (CSCL Qwen3-8B): all 6 pairs x 3 arms x 2 learning rates.
+%   FINAL   Table 2 (CSCL Qwen3-0.6B): all 6 pairs x untrained + 3 arms.
+%   PARTIAL Table 3 (generate mode): every cell final EXCEPT mal_Mlym / tam_Taml csicl_bridge,
+%           shown as 'pending' (Burst job 78384; was at 86/100 questions at 20:35).
+% SOURCES
+%   Torch (NYU HPC, L40S): Table 0, and the 'untrained' rows of Table 1 (same runs).
+%   Burst (NYU Cloud Bursting, A100 40GB): all other cells. Jobs: burst_jobs/bridges/*.sbatch;
+%   numbers from results/<pair>/<run>/summary.json (results/ is not committed).
+% SETUP  Belebele, seed-0 split: CSCL trains on 60 passages (107 questions); tests on 750 questions
+%        (generate mode: first 100). Requires \usepackage{booktabs}.
+% Table order: 0 CSICL score | 1 CSCL 8B | 2 CSCL 0.6B | 3 CSICL generate
+% =====================================================================================
+
+% ---------- Table 0: CSICL score mode ----------
+\begin{table}[ht]
+\centering
+\small
+\setlength{\tabcolsep}{3pt}
+\caption{CSICL \texttt{score}-mode accuracy (\%) on \texttt{Qwen/Qwen3-8B}, 750 Belebele test questions, 95\% bootstrap CI in brackets.
+$\Delta$ = \texttt{csicl\_bridge} $-$ \texttt{csicl\_direct} (paired). Torch L40S runs. \textbf{Status: final.} $^\dagger$Machine-romanized from native script (Belebele has no \texttt{tam\_Latn} or \texttt{mal\_Latn}).}
+\label{tab:csicl-bridges}
+\begin{tabular}{llccccc}
+\toprule
+\textbf{Target} & \textbf{Bridge} & \textbf{\texttt{zero\_shot}} & \textbf{\texttt{fewshot\_target}} & \textbf{\texttt{csicl\_direct}} & \textbf{\texttt{csicl\_bridge}} & \textbf{$\Delta$ (pts)} \\
+\midrule
+\texttt{urd\_Latn} & \texttt{tam\_Taml} & 51.2 {\scriptsize[47.6, 54.7]} & 54.9 {\scriptsize[51.6, 58.4]} & 52.9 {\scriptsize[49.7, 56.3]} & 49.8 {\scriptsize[46.4, 53.2]} & $-3.1$ {\scriptsize[$-5.0$, $-1.2$]} \\
+\texttt{urd\_Latn} & \texttt{tam\_Latn}$^\dagger$ & 51.1 {\scriptsize[47.5, 54.5]} & 54.9 {\scriptsize[51.6, 58.4]} & 52.9 {\scriptsize[49.6, 56.2]} & 50.7 {\scriptsize[47.2, 54.0]} & $-2.2$ {\scriptsize[$-3.7$, $-0.8$]} \\
+\midrule
+\texttt{sin\_Latn} & \texttt{hin\_Latn} & 37.2 {\scriptsize[33.7, 40.8]} & 38.3 {\scriptsize[35.2, 41.5]} & 38.7 {\scriptsize[35.7, 41.9]} & 38.0 {\scriptsize[35.0, 41.1]} & $-0.8$ {\scriptsize[$-2.1$, $+0.6$]} \\
+\texttt{sin\_Latn} & \texttt{tam\_Latn}$^\dagger$ & 37.2 {\scriptsize[33.7, 40.8]} & 38.3 {\scriptsize[35.2, 41.5]} & 38.7 {\scriptsize[35.7, 41.9]} & 37.8 {\scriptsize[34.8, 40.9]} & $-0.9$ {\scriptsize[$-2.2$, $+0.3$]} \\
+\midrule
+\texttt{mal\_Latn}$^\dagger$ & \texttt{tam\_Latn}$^\dagger$ & 39.3 {\scriptsize[36.0, 42.9]} & 41.0 {\scriptsize[37.8, 44.4]} & 39.6 {\scriptsize[36.4, 42.8]} & 39.1 {\scriptsize[36.0, 42.4]} & $-0.5$ {\scriptsize[$-1.7$, $+0.7$]} \\
+\texttt{mal\_Mlym} & \texttt{tam\_Taml} & 78.1 {\scriptsize[75.1, 81.2]} & 78.9 {\scriptsize[75.9, 81.6]} & 76.9 {\scriptsize[74.0, 79.7]} & 76.5 {\scriptsize[73.6, 79.3]} & $-0.4$ {\scriptsize[$-1.2$, $+0.4$]} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% Mean prompt tokens per condition (zero_shot / fewshot_target / csicl_direct / csicl_bridge):
+% urd_tam      351 / 2153 / 7040 / 13388
+% urd_tamlatn  351 / 2153 / 7040 / 8157
+% sin_hin      371 / 2306 / 7458 / 7741
+% sin_tamlatn  371 / 2306 / 7458 / 8403
+% mal_tamlatn  394 / 2387 / 7623 / 8484
+% mal_tam     1050 / 6378 / 16475 / 19274
+
+% ---------- Tables 1-3 ----------
+\begin{table}[ht]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.5pt}
+\caption{CSCL (LoRA $r{=}16$, 3 phases $\times$ 60k tokens, 90 steps) on \texttt{Qwen/Qwen3-8B}: \texttt{score}-mode accuracy (\%) on 750 Belebele test questions, 95\% bootstrap CI in brackets. \emph{untrained} is the base model (Torch run); all trained rows are Burst runs. \textbf{Status: final.} Bold marks the best arm per pair and column at each learning rate. $^\dagger$Machine-romanized from native script.}
+\label{tab:cscl-8b-bridges}
+\begin{tabular}{lllcccc}
+\toprule
+\textbf{Target / Bridge} & \textbf{lr} & \textbf{Arm} & \textbf{\texttt{zero\_shot}} & \textbf{\texttt{fewshot\_target}} & \textbf{\texttt{csicl\_direct}} & \textbf{\texttt{csicl\_bridge}} \\
+\midrule
+\texttt{urd\_Latn} / \texttt{tam\_Taml} & -- & \texttt{untrained} & 51.2 {\scriptsize[47.6, 54.7]} & 54.9 {\scriptsize[51.6, 58.4]} & 52.9 {\scriptsize[49.7, 56.3]} & 49.8 {\scriptsize[46.4, 53.2]} \\
+ & $2{\times}10^{-4}$ & \texttt{direct} & 42.8 {\scriptsize[39.2, 46.1]} & 45.9 {\scriptsize[42.3, 49.2]} & 45.0 {\scriptsize[41.5, 48.3]} & 45.1 {\scriptsize[41.5, 48.4]} \\
+ &  & \texttt{bridge} & 48.1 {\scriptsize[44.5, 51.5]} & \textbf{50.6} {\scriptsize[47.1, 54.0]} & \textbf{48.0} {\scriptsize[44.5, 51.2]} & 45.1 {\scriptsize[41.6, 48.4]} \\
+ &  & \texttt{mono} & \textbf{48.8} {\scriptsize[45.2, 52.4]} & 50.5 {\scriptsize[47.0, 54.0]} & 47.8 {\scriptsize[44.4, 51.2]} & \textbf{48.4} {\scriptsize[45.0, 51.9]} \\
+ & $2{\times}10^{-5}$ & \texttt{direct} & \textbf{54.1} {\scriptsize[50.4, 57.7]} & 57.5 {\scriptsize[54.1, 60.9]} & \textbf{56.4} {\scriptsize[53.2, 59.6]} & 53.9 {\scriptsize[50.4, 57.2]} \\
+ &  & \texttt{bridge} & 53.9 {\scriptsize[50.1, 57.3]} & 56.8 {\scriptsize[53.4, 60.1]} & 55.5 {\scriptsize[52.2, 58.8]} & 53.6 {\scriptsize[50.4, 57.0]} \\
+ &  & \texttt{mono} & \textbf{54.1} {\scriptsize[50.4, 57.7]} & \textbf{57.9} {\scriptsize[54.5, 61.2]} & 56.0 {\scriptsize[52.7, 59.3]} & \textbf{54.0} {\scriptsize[50.6, 57.3]} \\
+\midrule
+\texttt{urd\_Latn} / \texttt{tam\_Latn}$^\dagger$ & -- & \texttt{untrained} & 51.1 {\scriptsize[47.5, 54.5]} & 54.9 {\scriptsize[51.6, 58.4]} & 52.9 {\scriptsize[49.6, 56.2]} & 50.7 {\scriptsize[47.2, 54.0]} \\
+ & $2{\times}10^{-4}$ & \texttt{direct} & 42.5 {\scriptsize[38.9, 46.0]} & 46.0 {\scriptsize[42.3, 49.2]} & 44.3 {\scriptsize[40.8, 47.6]} & 44.1 {\scriptsize[40.5, 47.4]} \\
+ &  & \texttt{bridge} & 46.7 {\scriptsize[43.1, 50.3]} & 49.6 {\scriptsize[46.0, 52.9]} & 47.0 {\scriptsize[43.6, 50.2]} & \textbf{46.7} {\scriptsize[43.2, 50.0]} \\
+ &  & \texttt{mono} & \textbf{48.1} {\scriptsize[44.5, 51.7]} & \textbf{49.9} {\scriptsize[46.2, 53.2]} & \textbf{47.2} {\scriptsize[43.7, 50.4]} & 46.0 {\scriptsize[42.4, 49.3]} \\
+ & $2{\times}10^{-5}$ & \texttt{direct} & \textbf{54.5} {\scriptsize[50.8, 58.0]} & 57.6 {\scriptsize[54.3, 61.0]} & \textbf{56.4} {\scriptsize[53.1, 59.6]} & \textbf{54.8} {\scriptsize[51.6, 58.2]} \\
+ &  & \texttt{bridge} & 52.4 {\scriptsize[48.7, 56.1]} & 56.4 {\scriptsize[53.2, 59.9]} & 55.6 {\scriptsize[52.4, 59.0]} & 54.0 {\scriptsize[50.7, 57.2]} \\
+ &  & \texttt{mono} & 54.3 {\scriptsize[50.7, 57.9]} & \textbf{57.8} {\scriptsize[54.4, 61.2]} & \textbf{56.4} {\scriptsize[53.1, 59.6]} & 54.6 {\scriptsize[51.4, 58.0]} \\
+\midrule
+\texttt{sin\_Latn} / \texttt{hin\_Latn} & -- & \texttt{untrained} & 37.2 {\scriptsize[33.7, 40.8]} & 38.3 {\scriptsize[35.2, 41.5]} & 38.7 {\scriptsize[35.7, 41.9]} & 38.0 {\scriptsize[35.0, 41.1]} \\
+ & $2{\times}10^{-4}$ & \texttt{direct} & 33.5 {\scriptsize[30.1, 36.8]} & 35.6 {\scriptsize[32.4, 38.8]} & \textbf{35.7} {\scriptsize[32.5, 39.0]} & \textbf{35.6} {\scriptsize[32.3, 38.8]} \\
+ &  & \texttt{bridge} & \textbf{35.3} {\scriptsize[31.9, 38.9]} & \textbf{36.2} {\scriptsize[32.9, 39.5]} & 35.4 {\scriptsize[32.3, 38.6]} & 34.8 {\scriptsize[31.6, 38.1]} \\
+ &  & \texttt{mono} & 34.8 {\scriptsize[31.5, 38.3]} & 35.6 {\scriptsize[32.4, 38.9]} & \textbf{35.7} {\scriptsize[32.7, 38.8]} & 35.5 {\scriptsize[32.4, 38.5]} \\
+ & $2{\times}10^{-5}$ & \texttt{direct} & \textbf{36.1} {\scriptsize[32.7, 39.6]} & \textbf{39.6} {\scriptsize[36.6, 42.8]} & \textbf{38.3} {\scriptsize[35.2, 41.5]} & \textbf{37.6} {\scriptsize[34.6, 40.8]} \\
+ &  & \texttt{bridge} & 35.6 {\scriptsize[32.3, 39.2]} & 38.0 {\scriptsize[35.1, 41.2]} & 37.9 {\scriptsize[34.8, 41.1]} & 37.0 {\scriptsize[34.0, 40.2]} \\
+ &  & \texttt{mono} & 35.3 {\scriptsize[31.9, 38.8]} & 38.8 {\scriptsize[35.7, 42.0]} & 37.5 {\scriptsize[34.4, 40.8]} & \textbf{37.6} {\scriptsize[34.5, 40.7]} \\
+\midrule
+\texttt{sin\_Latn} / \texttt{tam\_Latn}$^\dagger$ & -- & \texttt{untrained} & 37.2 {\scriptsize[33.7, 40.8]} & 38.3 {\scriptsize[35.2, 41.5]} & 38.7 {\scriptsize[35.7, 41.9]} & 37.8 {\scriptsize[34.8, 40.9]} \\
+ & $2{\times}10^{-4}$ & \texttt{direct} & 31.9 {\scriptsize[28.7, 35.3]} & 36.1 {\scriptsize[32.8, 39.5]} & 35.0 {\scriptsize[31.8, 38.4]} & 34.7 {\scriptsize[31.5, 38.0]} \\
+ &  & \texttt{bridge} & 34.4 {\scriptsize[30.9, 37.9]} & 35.3 {\scriptsize[32.2, 38.6]} & 35.0 {\scriptsize[31.9, 38.3]} & 34.9 {\scriptsize[31.9, 38.1]} \\
+ &  & \texttt{mono} & \textbf{35.1} {\scriptsize[31.7, 38.4]} & \textbf{36.3} {\scriptsize[33.0, 39.6]} & \textbf{36.2} {\scriptsize[33.2, 39.5]} & \textbf{36.6} {\scriptsize[33.4, 39.8]} \\
+ & $2{\times}10^{-5}$ & \texttt{direct} & 36.4 {\scriptsize[33.1, 40.1]} & \textbf{39.4} {\scriptsize[36.4, 42.7]} & 38.0 {\scriptsize[35.0, 41.3]} & \textbf{38.2} {\scriptsize[35.1, 41.4]} \\
+ &  & \texttt{bridge} & \textbf{36.8} {\scriptsize[33.3, 40.1]} & 37.7 {\scriptsize[34.8, 40.9]} & 37.9 {\scriptsize[34.8, 41.1]} & 37.2 {\scriptsize[34.2, 40.4]} \\
+ &  & \texttt{mono} & 36.0 {\scriptsize[32.7, 39.5]} & 38.8 {\scriptsize[35.7, 42.0]} & \textbf{38.1} {\scriptsize[35.0, 41.5]} & 37.2 {\scriptsize[34.1, 40.4]} \\
+\midrule
+\texttt{mal\_Latn}$^\dagger$ / \texttt{tam\_Latn}$^\dagger$ & -- & \texttt{untrained} & 39.3 {\scriptsize[36.0, 42.9]} & 41.0 {\scriptsize[37.8, 44.4]} & 39.6 {\scriptsize[36.4, 42.8]} & 39.1 {\scriptsize[36.0, 42.4]} \\
+ & $2{\times}10^{-4}$ & \texttt{direct} & 39.1 {\scriptsize[35.6, 42.7]} & 37.4 {\scriptsize[34.3, 40.7]} & 37.2 {\scriptsize[34.0, 40.6]} & 36.8 {\scriptsize[33.7, 40.2]} \\
+ &  & \texttt{bridge} & \textbf{41.5} {\scriptsize[38.0, 44.9]} & \textbf{40.9} {\scriptsize[37.6, 44.4]} & \textbf{39.9} {\scriptsize[36.8, 43.1]} & \textbf{40.3} {\scriptsize[37.1, 43.6]} \\
+ &  & \texttt{mono} & 38.0 {\scriptsize[34.8, 41.3]} & 39.3 {\scriptsize[36.2, 42.6]} & 38.7 {\scriptsize[35.6, 42.0]} & 38.5 {\scriptsize[35.4, 41.7]} \\
+ & $2{\times}10^{-5}$ & \texttt{direct} & \textbf{39.1} {\scriptsize[35.5, 42.5]} & \textbf{42.6} {\scriptsize[39.5, 45.8]} & \textbf{41.1} {\scriptsize[38.0, 44.2]} & \textbf{40.3} {\scriptsize[37.2, 43.5]} \\
+ &  & \texttt{bridge} & 38.8 {\scriptsize[35.3, 42.1]} & 41.7 {\scriptsize[38.5, 44.9]} & 40.6 {\scriptsize[37.6, 43.8]} & 39.8 {\scriptsize[36.7, 42.9]} \\
+ &  & \texttt{mono} & 38.7 {\scriptsize[35.2, 42.1]} & 42.1 {\scriptsize[38.9, 45.3]} & 40.9 {\scriptsize[37.7, 44.1]} & 40.0 {\scriptsize[36.9, 43.2]} \\
+\midrule
+\texttt{mal\_Mlym} / \texttt{tam\_Taml} & -- & \texttt{untrained} & 78.1 {\scriptsize[75.1, 81.2]} & 78.9 {\scriptsize[75.9, 81.6]} & 76.9 {\scriptsize[74.0, 79.7]} & 76.5 {\scriptsize[73.6, 79.3]} \\
+ & $2{\times}10^{-4}$ & \texttt{direct} & 71.7 {\scriptsize[68.4, 74.9]} & 75.5 {\scriptsize[72.4, 78.4]} & 73.8 {\scriptsize[70.7, 76.8]} & 72.5 {\scriptsize[69.3, 75.6]} \\
+ &  & \texttt{bridge} & \textbf{73.2} {\scriptsize[70.0, 76.4]} & \textbf{76.0} {\scriptsize[72.9, 78.9]} & \textbf{74.2} {\scriptsize[70.9, 77.2]} & \textbf{74.1} {\scriptsize[70.8, 77.1]} \\
+ &  & \texttt{mono} & 71.3 {\scriptsize[68.0, 74.5]} & 73.9 {\scriptsize[70.8, 76.9]} & 70.9 {\scriptsize[67.7, 74.0]} & 71.1 {\scriptsize[67.9, 74.3]} \\
+ & $2{\times}10^{-5}$ & \texttt{direct} & \textbf{78.0} {\scriptsize[74.9, 80.9]} & 78.9 {\scriptsize[75.9, 81.7]} & 77.1 {\scriptsize[74.2, 79.9]} & \textbf{77.2} {\scriptsize[74.3, 79.9]} \\
+ &  & \texttt{bridge} & 76.9 {\scriptsize[73.7, 80.0]} & 78.9 {\scriptsize[76.0, 81.7]} & 76.8 {\scriptsize[73.8, 79.6]} & 75.8 {\scriptsize[72.8, 78.7]} \\
+ &  & \texttt{mono} & 77.7 {\scriptsize[74.7, 80.7]} & \textbf{79.0} {\scriptsize[76.0, 81.7]} & \textbf{77.3} {\scriptsize[74.4, 80.1]} & 77.1 {\scriptsize[74.2, 79.9]} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[ht]
+\centering
+\small
+\setlength{\tabcolsep}{3pt}
+\caption{CSCL on \texttt{Qwen/Qwen3-0.6B} ($\mathrm{lr}=2\times10^{-4}$), \texttt{score}-mode accuracy (\%), 750 questions (95\% CI half-width $\approx$3 pts). Chance is 25\%. \textbf{Status: final.} $^\dagger$Machine-romanized.}
+\label{tab:cscl-06b-bridges}
+\begin{tabular}{llcccc}
+\toprule
+\textbf{Target / Bridge} & \textbf{Arm} & \textbf{\texttt{zero\_shot}} & \textbf{\texttt{fewshot\_target}} & \textbf{\texttt{csicl\_direct}} & \textbf{\texttt{csicl\_bridge}} \\
+\midrule
+\texttt{urd\_Latn} / \texttt{tam\_Taml} & \texttt{untrained} & 30.4 & 28.6 & 26.0 & 22.8 \\
+ & \texttt{direct} & 23.5 & 28.6 & 29.1 & 27.8 \\
+ & \texttt{bridge} & 27.5 & 30.2 & 29.6 & 28.7 \\
+ & \texttt{mono} & 24.0 & 28.0 & 26.6 & 25.8 \\
+\midrule
+\texttt{urd\_Latn} / \texttt{tam\_Latn}$^\dagger$ & \texttt{untrained} & 30.4 & 28.6 & 26.0 & 25.1 \\
+ & \texttt{direct} & 23.6 & 28.6 & 29.1 & 28.1 \\
+ & \texttt{bridge} & 29.7 & 28.8 & 30.0 & 29.9 \\
+ & \texttt{mono} & 24.0 & 28.2 & 26.8 & 26.0 \\
+\midrule
+\texttt{sin\_Latn} / \texttt{hin\_Latn} & \texttt{untrained} & 28.5 & 25.8 & 26.4 & 25.3 \\
+ & \texttt{direct} & 27.2 & 27.7 & 27.8 & 28.1 \\
+ & \texttt{bridge} & 24.5 & 26.9 & 27.1 & 27.1 \\
+ & \texttt{mono} & 26.4 & 27.6 & 27.6 & 27.9 \\
+\midrule
+\texttt{sin\_Latn} / \texttt{tam\_Latn}$^\dagger$ & \texttt{untrained} & 28.5 & 25.8 & 26.4 & 24.4 \\
+ & \texttt{direct} & 26.9 & 27.7 & 27.7 & 27.2 \\
+ & \texttt{bridge} & 28.3 & 29.6 & 27.7 & 28.5 \\
+ & \texttt{mono} & 26.9 & 27.6 & 27.6 & 27.2 \\
+\midrule
+\texttt{mal\_Latn}$^\dagger$ / \texttt{tam\_Latn}$^\dagger$ & \texttt{untrained} & 30.1 & 28.8 & 25.1 & 25.3 \\
+ & \texttt{direct} & 27.1 & 27.6 & 27.9 & 28.2 \\
+ & \texttt{bridge} & 28.3 & 29.1 & 28.3 & 28.2 \\
+ & \texttt{mono} & 28.3 & 27.6 & 27.6 & 28.0 \\
+\midrule
+\texttt{mal\_Mlym} / \texttt{tam\_Taml} & \texttt{untrained} & 33.2 & 31.7 & 26.7 & 26.5 \\
+ & \texttt{direct} & 32.5 & 31.7 & 31.1 & 31.0 \\
+ & \texttt{bridge} & 27.2 & 29.3 & 27.4 & 27.5 \\
+ & \texttt{mono} & 28.7 & 30.0 & 29.2 & 29.1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[ht]
+\centering
+\small
+\setlength{\tabcolsep}{3pt}
+\caption{CSICL \texttt{generate} mode on \texttt{Qwen/Qwen3-8B} (greedy, up to 2048 new tokens): the model writes the target$\rightarrow$bridge$\rightarrow$English steps itself, then answers. First 100 test questions, one demo resample. Accuracy (\%) with 95\% CI; unparsed rate (no answer letter) in parentheses, counted as wrong. $^\ddagger$Same target and run as the row above (bridge-independent conditions run once per target). \textbf{Status: partial} --- \texttt{mal\_Mlym}/\texttt{tam\_Taml} \texttt{csicl\_bridge} still running (Burst job 78384); every other cell is final. $^\dagger$Machine-romanized.}
+\label{tab:csicl-generate-bridges}
+\begin{tabular}{llccc}
+\toprule
+\textbf{Target} & \textbf{Bridge} & \textbf{\texttt{zero\_shot}} & \textbf{\texttt{csicl\_direct}} & \textbf{\texttt{csicl\_bridge}} \\
+\midrule
+\texttt{urd\_Latn} & \texttt{hin\_Latn} & 60.0 {\scriptsize[50, 69]} (2\%) & 57.0 {\scriptsize[48, 66]} (0\%) & 55.0 {\scriptsize[46, 64]} (4\%) \\
+\texttt{urd\_Latn} & \texttt{tam\_Taml} & \multicolumn{1}{c}{$^\ddagger$} & \multicolumn{1}{c}{$^\ddagger$} & 43.0 {\scriptsize[34, 53]} (20\%) \\
+\texttt{urd\_Latn} & \texttt{tam\_Latn}$^\dagger$ & \multicolumn{1}{c}{$^\ddagger$} & \multicolumn{1}{c}{$^\ddagger$} & 57.0 {\scriptsize[47, 66]} (3\%) \\
+\texttt{sin\_Latn} & \texttt{hin\_Latn} & 30.0 {\scriptsize[21, 39]} (0\%) & 19.0 {\scriptsize[12, 27]} (28\%) & 27.0 {\scriptsize[19, 37]} (18\%) \\
+\texttt{sin\_Latn} & \texttt{tam\_Latn}$^\dagger$ & \multicolumn{1}{c}{$^\ddagger$} & \multicolumn{1}{c}{$^\ddagger$} & 26.0 {\scriptsize[18, 35]} (17\%) \\
+\texttt{mal\_Latn}$^\dagger$ & \texttt{tam\_Latn}$^\dagger$ & 40.0 {\scriptsize[31, 50]} (0\%) & 26.0 {\scriptsize[18, 35]} (24\%) & 23.0 {\scriptsize[15, 31]} (26\%) \\
+\texttt{mal\_Mlym} & \texttt{tam\_Taml} & 73.0 {\scriptsize[64, 82]} (0\%) & 76.0 {\scriptsize[67, 84]} (0\%) & \emph{pending} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% Unparsed generations: the model fell into a repetition loop while writing its translation steps and hit the
+% 2048-token limit before giving an answer (checked on sin_hin csicl_bridge).
