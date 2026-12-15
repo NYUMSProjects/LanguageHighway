@@ -37,6 +37,7 @@ LANG_NAMES = {
     "tam_Latn": "Tamil",
     "mal_Mlym": "Malayalam",
     "mal_Latn": "Malayalam",
+    "ory_Orya": "Odia",
 }
 
 # Variants Belebele lacks, derived from one it has: code -> (source variant, text function).
@@ -47,7 +48,10 @@ def _derived() -> dict:
 
 
 def lang_name(code: str) -> str:
-    return LANG_NAMES.get(code, code)
+    """Display name of a Belebele code. Unknown codes fail, so a prompt never says "this ory_Orya query"."""
+    if code not in LANG_NAMES:
+        raise KeyError(f"no display name for {code}: add it to LANG_NAMES in highway/data.py")
+    return LANG_NAMES[code]
 
 
 @dataclass

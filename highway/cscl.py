@@ -48,11 +48,13 @@ def unique_passages(items: list[Item]) -> list[Item]:
     return out
 
 
-def phase_documents(phase: dict, passages: list[Item], tok, budget: int, seed: int) -> list[str]:
+def phase_documents(phase: dict, passages: list[Item], tok, budget: int, seed: int,
+                    counts: dict | None = None) -> list[str]:
     """Generate one phase's documents until the token budget is reached.
 
     Code-switched documents are new random mixes on every pass over the passages,
     so the phase has varied text; mono documents repeat the passages as epochs.
+    If `counts` is given, it gets passage_id -> number of documents made from it.
     """
     if phase.get("pairs"):
         cw = phase["chunk_words"]
@@ -78,6 +80,8 @@ def phase_documents(phase: dict, passages: list[Item], tok, budget: int, seed: i
         for j in order:
             doc = make(*source[j], k)
             docs.append(doc)
+            if counts is not None:
+                counts[source[j][0].passage_id] = counts.get(source[j][0].passage_id, 0) + 1
             n_tok += len(tok.encode(doc, add_special_tokens=False)) + 1
             if n_tok >= budget:
                 break
@@ -93,7 +97,20 @@ def pack(docs: list[str], tok, max_len: int) -> list[list[int]]:
     return [stream[i:i + max_len] for i in range(0, len(stream) - max_len + 1, max_len)] or [stream]
 
 
-def train(cfg: dict, arm_name: str, out_dir: Path, tokens_per_phase: int | None = None) -> Path:
+def lr_factor(step: int, warmup: int, total: int, schedule: str) -> float:
+    """Multiplier on the peak LR at optimizer step `step` (0-based): linear warmup, then
+    constant or linear decay toward 0 over the remaining steps."""
+    if step < warmup:
+        return (step + 1) / warmup
+    if schedule == "constant":
+        return 1.0
+    if schedule == "linear":
+        return max(0.0, (total - step) / max(1, total - warmup))
+    raise ValueError(f"unknown lr_schedule {schedule!r}")
+
+
+def train(cfg: dict, arm_name: str, out_dir: Path, tokens_per_phase: int | None = None,
+          extra_corpus: str | None = None) -> Path:
     from peft import LoraConfig, get_peft_model
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
@@ -105,16 +122,21 @@ def train(cfg: dict, arm_name: str, out_dir: Path, tokens_per_phase: int | None 
 
     split = split_items(load_belebele([cfg["target"], cfg["bridge"], cfg["english"]]), **cfg["split"])
     passages = unique_passages(split.train)
+    n_belebele = len(passages)
+    if extra_corpus:   # outside text (highway.extra_corpus), added to the Belebele CSCL-train passages
+        from .extra_corpus import load_extra
+        passages += load_extra(extra_corpus, [cfg["target"], cfg["bridge"], cfg["english"]])
     tok = AutoTokenizer.from_pretrained(c["model"])
 
     phases = []
     n_blocks = budget // c["max_len"]   # identical for every phase of every arm
     for i, ph in enumerate(arm["phases"]):
         # Generate one block's worth of slack, then cut to exactly n_blocks full blocks.
-        docs = phase_documents(ph, passages, tok, budget + c["max_len"], seed=c["seed"] + i)
+        counts: dict = {}
+        docs = phase_documents(ph, passages, tok, budget + c["max_len"], seed=c["seed"] + i, counts=counts)
         blocks = pack(docs, tok, c["max_len"])[:n_blocks]
         assert len(blocks) == n_blocks and all(len(x) == c["max_len"] for x in blocks)
-        phases.append({"name": ph["name"], "docs": docs, "blocks": blocks})
+        phases.append({"name": ph["name"], "docs": docs, "blocks": blocks, "counts": counts})
     with (out_dir / "corpus_sample.txt").open("w") as f:   # what the model actually reads
         for ph in phases:
             f.write(f"===== {ph['name']}: {len(ph['docs'])} docs, {len(ph['blocks'])} blocks\n")
@@ -137,7 +159,8 @@ def train(cfg: dict, arm_name: str, out_dir: Path, tokens_per_phase: int | None 
     accum = max(1, c["batch_size"] // micro)      # forward passes per optimizer step
     total_steps = sum(math.ceil(len(ph["blocks"]) / (micro * accum)) for ph in phases)
     warmup = max(1, total_steps // 20)
-    sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: min(1.0, (s + 1) / warmup))
+    schedule = c.get("lr_schedule", "constant")
+    sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: lr_factor(s, warmup, total_steps, schedule))
 
     def micro_loss(batch: list[list[int]]) -> torch.Tensor:
         width = max(len(x) for x in batch)
@@ -176,10 +199,15 @@ def train(cfg: dict, arm_name: str, out_dir: Path, tokens_per_phase: int | None 
     adapter_dir = out_dir / "adapter"
     model.save_pretrained(adapter_dir)
     meta = {"arm": arm_name, "model": c["model"], "tokens_per_phase": budget, "steps": total_steps,
-            "batch_size": micro * accum, "micro_batch_size": micro, "lr": c["lr"], "lora": c["lora"],
-            "train_passages": len(passages), "seconds": round(time.time() - t0),
+            "batch_size": micro * accum, "micro_batch_size": micro, "lr": c["lr"], "lr_schedule": schedule,
+            "lora": c["lora"], "train_passages": len(passages), "belebele_train_passages": n_belebele,
+            "extra_corpus": extra_corpus, "seconds": round(time.time() - t0),
+            # docs generated per passage (one block of slack included): how often each text is seen
             "phases": [{"name": ph["name"], "docs": len(ph["docs"]), "blocks": len(ph["blocks"]),
-                        "tokens": sum(len(x) for x in ph["blocks"])} for ph in phases]}
+                        "tokens": sum(len(x) for x in ph["blocks"]),
+                        "passages_seen": len(ph["counts"]),
+                        "max_docs_per_passage": max(ph["counts"].values()),
+                        "mean_docs_per_passage": round(len(ph["docs"]) / len(ph["counts"]), 2)} for ph in phases]}
     (out_dir / "train_meta.json").write_text(json.dumps(meta, indent=2))
     (out_dir / "train_log.jsonl").write_text("\n".join(json.dumps(r) for r in log) + "\n")
     print(json.dumps(meta, indent=2))
@@ -192,6 +220,9 @@ def main():
     ap.add_argument("--arm", required=True, help="arm name from cscl.arms in the config")
     ap.add_argument("--model", help="override cscl.model from config")
     ap.add_argument("--tokens-per-phase", type=int)
+    ap.add_argument("--extra-corpus", help="JSON-lines corpus from highway.extra_corpus, added to the Belebele passages")
+    ap.add_argument("--lr", type=float, help="override cscl.lr")
+    ap.add_argument("--lr-schedule", choices=["constant", "linear"], help="override cscl.lr_schedule (default constant)")
     ap.add_argument("--out", help="default results/<run_name>/cscl_<arm>_<model>")
     ap.add_argument("--no-eval", action="store_true", help="train only")
     ap.add_argument("--eval-mode", default="score", choices=["score", "generate"])
@@ -202,6 +233,10 @@ def main():
     cfg = load_config(args.config)
     if args.model:
         cfg["cscl"]["model"] = args.model
+    if args.lr is not None:
+        cfg["cscl"]["lr"] = args.lr
+    if args.lr_schedule:
+        cfg["cscl"]["lr_schedule"] = args.lr_schedule
     model_tag = cfg["cscl"]["model"].split("/")[-1]
     out = Path(args.out) if args.out else Path("results") / cfg["run_name"] / f"cscl_{args.arm}_{model_tag}"
     # A requeued job (e.g. a reclaimed cloud node) restarts from the top: skip finished work.
@@ -213,7 +248,7 @@ def main():
         adapter = out / "adapter"
         print(f"reusing trained adapter {adapter}")
     else:
-        adapter = train(cfg, args.arm, out, args.tokens_per_phase)
+        adapter = train(cfg, args.arm, out, args.tokens_per_phase, args.extra_corpus)
     if args.no_eval:
         return
 

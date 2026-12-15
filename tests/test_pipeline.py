@@ -49,8 +49,10 @@ def test_mix_is_nested_across_ratios(split):
         assert sets[0] <= sets[1] <= sets[2]
 
 
-def test_bengali_bridge_differs_from_hindi_only_in_the_bridge(split):
-    """urd_ben must share urd_hin's settings, split, demos and every non-bridge prompt.
+@pytest.mark.parametrize("other", ["urd_ben", "urd_ben_beng"])
+def test_bengali_bridge_differs_from_hindi_only_in_the_bridge(split, other):
+    """urd_ben (romanized) and urd_ben_beng (Bengali script) must share urd_hin's settings,
+    split, demos and every non-bridge prompt.
 
     ben_Latn rows are in a different order from urd/hin/eng in Belebele, so this also
     checks that the loader matches rows by question, not by position."""
@@ -58,9 +60,9 @@ def test_bengali_bridge_differs_from_hindi_only_in_the_bridge(split):
     from highway.csicl import build_messages
 
     shared = [{k: v for k, v in yaml.safe_load(open(f"configs/{n}.yaml")).items() if k not in ("run_name", "bridge")}
-              for n in ("urd_hin", "urd_ben")]
+              for n in ("urd_hin", other)]
     assert shared[0] == shared[1]
-    ben = load_config("configs/urd_ben.yaml")
+    ben = load_config(f"configs/{other}.yaml")
     bsplit = split_items(load_belebele([ben["target"], ben["bridge"], ben["english"]]), **ben["split"])
     for part in ("pool", "train", "test"):
         assert [it.idx for it in getattr(bsplit, part)] == [it.idx for it in getattr(split, part)]
@@ -72,6 +74,39 @@ def test_bengali_bridge_differs_from_hindi_only_in_the_bridge(split):
         same = (build_messages(CFG, cond, demos_h, split.test[0], 42)
                 == build_messages(ben, ben["csicl"]["conditions"][cname], demos_b, bsplit.test[0], 42))
         assert same == (cname != "csicl_bridge"), cname
+
+
+@pytest.mark.parametrize("other,name", [("ory_ben_beng", "Odia"), ("asm_ben_beng", "Assamese")])
+def test_new_target_differs_from_urdu_only_in_the_target(split, other, name):
+    """Candidate targets (native script, Bengali-script bridge) must share urd_ben_beng's settings,
+    split and demo questions, and every prompt must name the target, never Urdu.
+
+    asm_Beng rows are in a different order from English in Belebele, so this also checks that
+    the loader matches rows by question."""
+    import yaml
+    from highway.csicl import build_messages
+    from highway.data import lang_name
+
+    shared = [{k: v for k, v in yaml.safe_load(open(f"configs/{n}.yaml")).items() if k not in ("run_name", "target")}
+              for n in ("urd_ben_beng", other)]
+    assert shared[0] == shared[1]
+    cfg = load_config(f"configs/{other}.yaml")
+    tsplit = split_items(load_belebele([cfg["target"], cfg["bridge"], cfg["english"]]), **cfg["split"])
+    for part in ("pool", "train", "test"):
+        assert [it.idx for it in getattr(tsplit, part)] == [it.idx for it in getattr(split, part)]
+    assert [it.answer for it in tsplit.test] == [it.answer for it in split.test]
+    for seed in (42, 43, 44):
+        assert [d.idx for d in sample_demos(tsplit.pool, 5, seed)] == [d.idx for d in sample_demos(split.pool, 5, seed)]
+    demos, item = sample_demos(tsplit.pool, 5, 42), tsplit.test[0]
+    for cname, cond in cfg["csicl"]["conditions"].items():
+        text = "\n".join(m["content"] for m in build_messages(cfg, cond, demos, item, 42))
+        assert item.text[cfg["target"]]["passage"] in text, cname
+        assert "Urdu" not in text and cfg["target"] not in text, cname
+        if cond.get("instruction"):
+            assert f"translate this {name} query" in text, cname
+    assert lang_name(cfg["target"]) == name
+    with pytest.raises(KeyError):
+        lang_name("bho_Deva")   # not in Belebele; an unknown code must not reach a prompt
 
 
 def test_cached_prefix_matches_full_forward(split):
@@ -124,3 +159,44 @@ def test_romanizers_casual_spellings():
         assert romanize_malayalam(word) == want, (word, romanize_malayalam(word))
     mixed = "Belebele 2024: மலர், മലർ."
     assert romanize_tamil(mixed).startswith("Belebele 2024: malar")   # Latin text and digits pass through
+def test_lr_schedule_constant_matches_old_runs_and_linear_decays():
+    from highway.cscl import lr_factor
+    total, warmup = 90, 4
+    assert [lr_factor(s, warmup, total, "constant") for s in range(total)] == \
+           [min(1.0, (s + 1) / warmup) for s in range(total)]   # the schedule of R5-R11
+    lin = [lr_factor(s, warmup, total, "linear") for s in range(total)]
+    assert lin[warmup - 1] == 1.0 and all(a >= b for a, b in zip(lin[warmup:], lin[warmup + 1:])) and lin[-1] > 0
+
+
+def test_extra_corpus_items_mix_and_count(tmp_path):
+    """Extra passages behave like Belebele passages in the mixer and in CSCL's document builder."""
+    import json
+    from highway.cscl import phase_documents
+    from highway.extra_corpus import load_extra
+    rows = [{"id": f"x{i}", "source": "test", "text": {
+        "urd_Latn": f"yeh pehla jumla {i} hay. yeh doosra jumla hay.",
+        "hin_Latn": f"yah pahla vaakya {i} hai. yah doosra vaakya hai.",
+        "eng_Latn": f"this is first sentence {i}. this is the second sentence."}} for i in range(3)]
+    path = tmp_path / "extra.jsonl"
+    path.write_text("\n".join(json.dumps(r) for r in rows) + "\n")
+    items = load_extra(str(path), ["urd_Latn", "hin_Latn", "eng_Latn"])
+    assert len(items) == 3 and items[0].passage_id == "extra:x0" and items[0].idx >= 100_000
+    mixed = mix_item(items[0], "urd_Latn", "eng_Latn", 0.5, seed=1, chunk_words=3)["passage"]
+    assert mixed != items[0].text["urd_Latn"]["passage"] and mixed != items[0].text["eng_Latn"]["passage"]
+
+    class WordTok:   # one token per word is enough for the budget logic
+        def encode(self, s, add_special_tokens=False):
+            return s.split()
+    counts = {}
+    phase = {"name": "sentence_cs", "chunk_words": 0, "ratios": [0.5], "pairs": [["urd_Latn", "hin_Latn"]]}
+    docs = phase_documents(phase, items, WordTok(), budget=200, seed=0, counts=counts)
+    assert sum(counts.values()) == len(docs) and set(counts) == {it.passage_id for it in items}
+    with pytest.raises(ValueError):
+        load_extra(str(path), ["urd_Latn", "ben_Beng"])
+
+
+def test_romanizer_keeps_vowel_signs_and_maps_script_punctuation():
+    from highway.extra_corpus import _DIGITS, _PUNCT, _split_token
+    assert _split_token("करना,") == ("", "करना", ",")       # regex \W would cut the final vowel sign
+    assert _split_token("(বাংলা)।") == ("(", "বাংলা", ")।")
+    assert "کیا؟ ۲۰۲۳।".translate(_PUNCT).translate(_DIGITS) == "کیا? 2023."
