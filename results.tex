@@ -1,77 +1,115 @@
-% NeurIPS-compatible Results & Discussion section for LanguageHighway
+% Final Master NeurIPS-compatible Results section for LanguageHighway
 % Requires: \usepackage{booktabs}
 \section{Experiments and Results}
 \label{sec:results}
 
-We evaluate our bridge-language hypothesis on \textbf{Belebele}~\cite{bandarkar-etal-2024-belebele} (4-choice reading comprehension, random baseline 25.0\%) using a fixed passage-level split (\texttt{seed=0}: 24 demo-pool passages / 43 questions, 60 CSCL training passages / 107 questions, and \textbf{750 test questions}). Our primary target--bridge--English triple is Romanized Urdu (\texttt{urd\_Latn}) $\rightarrow$ Romanized Hindi (\texttt{hin\_Latn}) $\rightarrow$ English (\texttt{eng\_Latn}), evaluated with \texttt{Qwen/Qwen3-8B} and \texttt{Qwen/Qwen3-0.6B} on NYU Burst NVIDIA A100-SXM4-40GB GPUs. All \texttt{score}-mode accuracies report 95\% bootstrap confidence intervals (2{,}000 resamples) averaged over 3 demonstration resamples (1 resample for \texttt{zero\_shot}).
+We evaluate whether inserting an intermediate bridge language improves code-switched cross-lingual transfer on \textbf{Belebele}~\cite{bandarkar-etal-2024-belebele} (4-choice reading comprehension, random baseline 25.0\%). All language variants are aligned by \texttt{(link, question\_number)} in English (\texttt{eng\_Latn}) order and split strictly by passage (\texttt{seed=0}: 24 demo-pool passages / 43 questions, 60 CSCL training passages / 107 questions, and the \textbf{exact same 750 parallel test questions} across 404 passages). On \texttt{Qwen/Qwen3-8B} (plus \texttt{Qwen/Qwen3-0.6B} for toy-scale CSCL), we test \textbf{eight bridge configurations across three targets}: five bridges sharing the Romanized Urdu target (\texttt{urd\_Latn} $\to$ \texttt{hin\_Latn}, \texttt{ben\_Latn}, \texttt{tam\_Latn}, \texttt{hin\_Deva}, \texttt{tam\_Taml}), one native-to-native configuration (\texttt{urd\_Arab} $\to$ \texttt{hin\_Deva}), and two bridges sharing the Class~0 Romanized Sinhala target (\texttt{sin\_Latn} $\to$ \texttt{hin\_Latn}, \texttt{tam\_Latn}). All \texttt{score}-mode accuracies report 95\% bootstrap confidence intervals (2{,}000 resamples) averaged over 3 demonstration resamples (1 resample for \texttt{zero\_shot}). Where raw per-item predictions are available locally (\texttt{urd\_hin}, \texttt{urd\_ben}), we additionally report two-sided paired permutation $p$-values (10{,}000 sign-flips) and note whether nominal $p < 0.05$ results survive Holm--Bonferroni correction across the family of comparisons.
 
-\subsection{Language Ceilings: Verifying the Three-Tier Capability Ladder}
+\subsection{Language and Script Ceilings}
 \label{sec:ceilings}
 
-Although spoken Hindi and Urdu are widely spoken (Joshi et al.\ Class~4 and Class~3 in native scripts~\cite{joshi-etal-2020-state}), their Romanized forms behave as low-resource variants for \texttt{Qwen3-8B}. Table~\ref{tab:ceilings} confirms a steep three-tier ladder on the exact same 750 test questions: Romanized Hindi sits \textbf{+17.60 points} above Romanized Urdu (68.27\% vs.\ 50.67\% zero-shot), while English sits \textbf{+42.26 points} above Urdu (92.93\%), validating Hindi as a genuine intermediate stepping stone.
+Table~\ref{tab:ceilings} reports zero-shot and 5-shot baselines on \texttt{Qwen/Qwen3-8B} across the exact same 750 parallel test items. Accuracy spans from Class~0~\cite{joshi-etal-2020-state} Romanized Sinhala (\texttt{sin\_Latn}: 37.2\%) and Romanized Urdu (\texttt{urd\_Latn}: 51.07\%) to Romanized Hindi (\texttt{hin\_Latn}: 68.27\%), native Urdu/Hindi (\texttt{urd\_Arab}: 77.20\%, \texttt{hin\_Deva}: 77.73\%), and English (\texttt{eng\_Latn}: 92.93\%). Because \texttt{urd\_Arab} and \texttt{hin\_Deva} are evaluated on the exact same 750 parallel items and score within 0.53 points of each other, the $\sim$17-point Romanized gap between \texttt{hin\_Latn} and \texttt{urd\_Latn} is \emph{consistent with a Romanization/pretraining-script disparity} rather than an inherent Urdu--Hindi capability gap.
 
 \begin{table}[ht]
 \centering
 \small
 \setlength{\tabcolsep}{4pt}
-\caption{Language ceilings on \texttt{Qwen/Qwen3-8B} across all 750 Belebele test questions (\texttt{score} mode, 95\% bootstrap CI).}
+\caption{Language and script ceilings on \texttt{Qwen/Qwen3-8B} across the same 750 parallel Belebele test items (\texttt{score} mode, 95\% bootstrap CI).}
 \label{tab:ceilings}
 \begin{tabular}{llccc}
 \toprule
-\textbf{Language Variant} & \textbf{Role} & \textbf{\texttt{zero\_shot}} & \textbf{\texttt{fewshot\_target}} & \textbf{$\Delta$ vs.\ \texttt{urd\_Latn} (ZS)} \\
+\textbf{Language Variant} & \textbf{Role} & \textbf{\texttt{zero\_shot}} & \textbf{\texttt{fewshot\_target}} & \textbf{Tokens (ZS)} \\
 \midrule
-\texttt{urd\_Latn} (Romanized Urdu) & Target  & 50.67\% {\scriptsize[47.1, 54.3]} & 54.89\% {\scriptsize[51.6, 58.4]} & --- \\
-\texttt{hin\_Latn} (Romanized Hindi) & Bridge  & 68.27\% {\scriptsize[65.1, 71.7]} & 69.78\% {\scriptsize[66.7, 73.1]} & +17.60 \\
-\texttt{eng\_Latn} (English)        & Ceiling & \textbf{92.93\%} {\scriptsize[91.1, 94.7]} & \textbf{93.73\%} {\scriptsize[91.9, 95.4]} & +42.26 \\
+\texttt{sin\_Latn} (Romanized Sinhala) & Target (Class~0) & 37.2\% {\scriptsize[33.7, 40.8]} & 38.3\% {\scriptsize[35.2, 41.5]} & 371 \\
+\texttt{urd\_Latn} (Romanized Urdu)    & Target (Rom.)    & 51.07\% {\scriptsize[47.5, 54.5]} & 54.93\% {\scriptsize[51.6, 58.4]} & 351 \\
+\texttt{hin\_Latn} (Romanized Hindi)   & Bridge (Rom.)    & 68.27\% {\scriptsize[65.1, 71.7]} & 69.78\% {\scriptsize[66.7, 73.1]} & 350 \\
+\texttt{urd\_Arab} (Native Urdu)       & Target (Nat.)    & 77.20\% {\scriptsize[74.0, 80.1]} & 79.51\% {\scriptsize[76.7, 82.2]} & 490 \\
+\texttt{hin\_Deva} (Native Hindi)      & Bridge (Nat.)    & 77.73\% {\scriptsize[74.9, 80.9]} & 77.96\% {\scriptsize[75.2, 81.0]} & 662 \\
+\texttt{eng\_Latn} (English)           & Ceiling          & \textbf{92.93\%} {\scriptsize[91.1, 94.7]} & \textbf{93.73\%} {\scriptsize[91.9, 95.4]} & 194 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\subsection{CSICL Prompting: 5-Step Ramps vs.\ Compact 2/3-Step Overpasses}
-\label{sec:csicl}
+\subsection{Master CSICL Comparison Across Eight Bridge Configurations (\texttt{score} Mode)}
+\label{sec:csicl_master}
 
-Table~\ref{tab:csicl} compares prompting strategies on \texttt{Qwen/Qwen3-8B} in both \texttt{score} mode (all 750 questions, 0\% unparsed) and \texttt{generate} mode (100 questions, 1 resample, greedy decoding up to 2{,}048 tokens).
+Table~\ref{tab:master_csicl} unifies 5-step CSICL results on \texttt{Qwen/Qwen3-8B} across all eight bridge configurations (over three targets) in \texttt{score} mode (750 test questions, 7{,}500 records per run, 0\% unparsed).
 
 \begin{table}[ht]
 \centering
 \small
-\setlength{\tabcolsep}{4pt}
-\caption{CSICL prompting results on \texttt{Qwen/Qwen3-8B} for Romanized Urdu (\texttt{urd\_Latn}). \texttt{score} mode covers all 750 test questions (3 resamples); \texttt{generate} mode covers 100 test questions (1 resample; 5-step \texttt{csicl\_bridge} completed 90/100 within the 3h wall-time cap, where paired $n{=}90$ accuracy is 60.00\% / 58.89\% / 58.89\% for \texttt{zero\_shot} / \texttt{csicl\_direct} / \texttt{csicl\_bridge}).}
-\label{tab:csicl}
-\begin{tabular}{lcccc}
+\setlength{\tabcolsep}{2.5pt}
+\caption{Master 5-step CSICL comparison on \texttt{Qwen/Qwen3-8B} across eight bridge configurations over three targets (five sharing \texttt{urd\_Latn}; same 750 parallel Belebele items, \texttt{score} mode). \textbf{Tok.} is mean bridge prompt tokens; paired $\Delta$ is \texttt{csicl\_bridge} $-$ \texttt{csicl\_direct} with 95\% bootstrap CI.}
+\label{tab:master_csicl}
+\begin{tabular}{lcccccc}
 \toprule
-\textbf{Condition} & \textbf{Mean Tokens} & \textbf{\texttt{score} (750 Qs)} & \textbf{\texttt{generate} (100 Qs)} & \textbf{Gen.\ Unparsed} \\
+\textbf{Configuration (Target $\to$ Bridge)} & \textbf{Tok.} & \textbf{\texttt{zero\_shot}} & \textbf{\texttt{fewshot}} & \textbf{\texttt{direct}} & \textbf{\texttt{bridge}} & \textbf{Paired $\Delta$ (B$-$D)} \\
 \midrule
-\texttt{zero\_shot}                   & 351   & 50.67\% {\scriptsize[47.1, 54.3]} & \textbf{60.00\%} (60/100) & 2.0\% \\
-\texttt{fewshot\_target} (5-shot)     & 2{,}153 & \textbf{54.89\%} {\scriptsize[51.6, 58.4]} & --- & --- \\
+\texttt{urd\_Latn} $\to$ \texttt{hin\_Latn} (Close, Rom.)     & 7{,}473  & 51.07\% & \textbf{54.93\%} & 52.89\% & 53.07\% & $+0.18$ {\scriptsize[$-0.93, +1.38$]} \\
+\texttt{urd\_Latn} $\to$ \texttt{ben\_Latn} (Distant, Rom.)   & 7{,}588  & 51.07\% & \textbf{54.93\%} & 52.89\% & 51.42\% & $-1.47$ {\scriptsize[$-2.67, -0.22$]} \\
+\texttt{urd\_Latn} $\to$ \texttt{tam\_Latn} (Dravidian, Rom.) & 8{,}157  & 51.1\%  & \textbf{54.9\%}  & 52.9\%  & 50.7\%  & $-2.2$ {\scriptsize[$-3.7, -0.8$]} \\
+\texttt{urd\_Latn} $\to$ \texttt{hin\_Deva} (Close, Cross)    & 11{,}064 & 50.67\% & \textbf{54.89\%} & 52.84\% & 51.24\% & $-1.60$ {\scriptsize[$-2.93, -0.22$]} \\
+\texttt{urd\_Latn} $\to$ \texttt{tam\_Taml} (Dravidian, Cross)& 13{,}388 & 51.2\%  & \textbf{54.9\%}  & 52.9\%  & 49.8\%  & $-3.1$ {\scriptsize[$-5.0, -1.2$]} \\
 \midrule
-\texttt{csicl\_direct} (5-step)       & 7{,}040 & 52.84\% {\scriptsize[49.6, 56.1]} & 57.00\% (57/100) & 0.0\% \\
-\texttt{csicl\_bridge} (5-step)       & 7{,}473 & 52.98\% {\scriptsize[49.6, 56.3]} & 58.89\% (53/90)  & 3.3\% \\
-\midrule
-\texttt{csicl\_direct\_2step} (Ur$\to$En)     & 3{,}231 & 53.56\% {\scriptsize[50.2, 56.8]} & 52.00\% {\scriptsize[42.0, 62.0]} & 0.0\% \\
-\texttt{csicl\_direct\_3step} (0/50/100\%)    & 4{,}517 & 52.84\% {\scriptsize[49.6, 56.2]} & 57.00\% {\scriptsize[48.0, 66.0]} & 0.0\% \\
-\texttt{csicl\_bridge\_3step} (Ur$\to$Hi$\to$En) & 4{,}709 & 53.20\% {\scriptsize[49.8, 56.5]} & 54.00\% {\scriptsize[45.0, 64.0]} & 0.0\% \\
+\texttt{urd\_Arab} $\to$ \texttt{hin\_Deva} (Native/Native)   & 12{,}100 & 77.20\% & \textbf{79.51\%} & 76.49\% & 75.64\% & $-0.84$ {\scriptsize[$-1.69, -0.00$]} \\
+\texttt{sin\_Latn} $\to$ \texttt{hin\_Latn} (Indo-Aryan)      & 7{,}741  & 37.2\%  & 38.3\%  & \textbf{38.7\%}  & 38.0\%  & $-0.8$ {\scriptsize[$-2.1, +0.6$]} \\
+\texttt{sin\_Latn} $\to$ \texttt{tam\_Latn} (Contact)         & 8{,}403  & 37.2\%  & 38.3\%  & \textbf{38.7\%}  & 37.8\%  & $-0.9$ {\scriptsize[$-2.2, +0.3$]} \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\paragraph{Key CSICL findings.}
+\paragraph{Key \texttt{score}-mode CSICL findings.}
 \begin{enumerate}
-    \item \textbf{Prompting-only bridging yields null gains over direct ramps:} In \texttt{score} mode, 5-step \texttt{csicl\_bridge} (52.98\%) and \texttt{csicl\_direct} (52.84\%) are statistically tied (+0.13\%, 95\% CI $[-0.93, +1.24]$), and both trail shorter \texttt{fewshot\_target} prompts (54.89\%, +2.04\% over \texttt{csicl\_direct}, CI $[+0.53, +3.60]$).
-    \item \textbf{Compact 3-step overpasses reduce token bloat (37\% shorter) without beating \texttt{fewshot\_target}:} In \texttt{score} mode, \texttt{csicl\_bridge\_3step} (53.20\%) edges out \texttt{csicl\_direct\_3step} (52.84\%, +0.36\%, CI $[-0.98, +1.73]$) and 5-step \texttt{csicl\_bridge} (52.98\%), while \texttt{csicl\_direct\_2step} reaches 53.56\%. In \texttt{generate} mode, however, abrupt 2-step (52.0\%) and 3-step bridge (54.0\%) ramps underperform the gradual 5-step ramps (57.0\%--58.9\%), suggesting that gradual mixing helps stabilize generated translations even though none surpass plain generative \texttt{zero\_shot} (60.0\%).
-    \item \textbf{Generation vs.\ forced letter scoring:} Allowing \texttt{Qwen3-8B} to generate brief free-form reasoning (\texttt{zero\_shot} \texttt{generate}: 60.0\%) beats forced first-token scoring (\texttt{zero\_shot} \texttt{score}: 50.67\%) by over 9 percentage points.
+    \item \textbf{No bridge meaningfully improved on direct Target$\to$English prompting in \texttt{score} mode:} Across all eight configurations over three targets, paired \texttt{bridge} $-$ \texttt{direct} ranges from $-3.1$ to $+0.18$ points, with every 95\% bootstrap CI either spanning zero or lying strictly below zero. On \texttt{urd\_Latn}, \texttt{hin\_Latn} merely ties \texttt{csicl\_direct} ($+0.18$ pts, permutation $p{=}0.822$).
+    \item \textbf{Suggestive relatedness pattern on \texttt{urd\_Latn} (confounded with length and bridge strength):} Penalties grew across \texttt{hin\_Latn}, \texttt{ben\_Latn}, and \texttt{tam\_Latn} ($+0.18$, $-1.47$, $-2.2$ pts), suggestive of a relatedness effect, though linguistic relatedness, bridge-language strength, and token length (7{,}473, 7{,}588, and 8{,}157 tokens) are not separated. Directly pairing \texttt{hin\_Latn} vs.\ \texttt{ben\_Latn} gives $+1.64$ pts (CI $[+0.27, +3.02]$, nominal $p{=}0.020$; \texttt{ben\_Latn} vs.\ direct: nominal $p{=}0.024$), while \texttt{ben\_Latn} vs.\ \texttt{tam\_Latn} was not directly paired-tested. Across our full family of $\sim$10+ comparisons, nominal $p \approx 0.02$--$0.03$ contrasts would not survive Holm--Bonferroni correction, whereas the larger Tamil drops (\texttt{tam\_Latn}: $-2.2$ $[-3.7, -0.8]$; \texttt{tam\_Taml}: $-3.1$ $[-5.0, -1.2]$) have 95\% CIs well clear of zero.
+    \item \textbf{Cross-script bridges hurt, confounded with prompt length:} Both cross-script bridges on \texttt{urd\_Latn} lowered accuracy (\texttt{hin\_Deva}: $-1.60$ pts, CI $[-2.93, -0.22]$, 11{,}064 tokens; \texttt{tam\_Taml}: $-3.1$ pts, CI $[-5.0, -1.2]$, 13{,}388 tokens; exact permutation $p$-values were not computed for \texttt{tam\_Taml}/\texttt{tam\_Latn}/\texttt{sin\_*} because their raw item-level prediction files were not local). Because native scripts substantially inflate prompt length, these penalties are confounded with context length.
+    \item \textbf{Plain \texttt{fewshot\_target} beats CSICL on Urdu targets, but not on Sinhala (and is not length-matched):} On \texttt{urd\_Latn}, \texttt{fewshot\_target} (54.93\%, 2{,}153 tokens) beats \texttt{csicl\_direct} ($+2.04$ pts, nominal $p{=}0.010$) and \texttt{csicl\_bridge} ($+1.87$ pts, nominal $p{=}0.030$); on \texttt{urd\_Arab}, \texttt{fewshot\_target} (79.51\%, 2{,}957 tokens) beats \texttt{csicl\_direct} by $+3.02$ pts (CI $[+1.69, +4.40]$). On \texttt{sin\_Latn}, however, \texttt{csicl\_direct} (38.7\%) edges out \texttt{fewshot\_target} (38.3\%). Note that \texttt{fewshot\_target} is 3--4$\times$ shorter than 5-step CSICL prompts, so length is not matched.
 \end{enumerate}
 
-\subsection{CSCL Continual LoRA Adaptation: Learning Rate Sensitivity and Bridge Effects}
-\label{sec:cscl}
+\subsection{Exploratory Observations: Ramp Length and Generative Decoding}
+\label{sec:csicl_gen}
 
-We next evaluate continual LoRA training ($r{=}16$, $\alpha{=}32$, \texttt{all-linear}, 3 curriculum phases $\times$ 60k tokens = 180k tokens / 90 steps per arm) across three arms: \texttt{direct} (Urdu$\leftrightarrow$English), \texttt{bridge} (Urdu$\leftrightarrow$Hindi and Hindi$\leftrightarrow$English), and \texttt{mono} (monolingual control). Table~\ref{tab:cscl} reports results for \texttt{Qwen3-8B} at both the default learning rate ($\text{lr}=2\times 10^{-4}$) and a $10\times$ lower learning rate ($\text{lr}=2\times 10^{-5}$), alongside \texttt{Qwen3-0.6B}.
+Table~\ref{tab:gen_ablation} reports compact 2/3-step ramps (\texttt{score} on 750 Qs) alongside small-sample \texttt{generate}-mode runs ($n{=}35$--$100$, 1 resample, no generative \texttt{fewshot\_target} control).
 
 \begin{table}[ht]
 \centering
 \small
-\setlength{\tabcolsep}{4pt}
-\caption{CSCL continual LoRA training results evaluated across all four prompting conditions on all 750 Belebele \texttt{urd\_Latn} test questions (\texttt{score} mode). Best score per column within each model group is in \textbf{bold}.}
+\setlength{\tabcolsep}{3.5pt}
+\caption{Exploratory ramp-length and generative decoding observations on \texttt{Qwen/Qwen3-8B}. \texttt{score}: 750 Qs (3 resamples); \texttt{generate}: up to 100 Qs (1 resample, exact completed $n$ shown; no generative \texttt{fewshot\_target} control).}
+\label{tab:gen_ablation}
+\begin{tabular}{llccc}
+\toprule
+\textbf{Configuration} & \textbf{Condition} & \textbf{Tokens} & \textbf{\texttt{score} (750 Qs)} & \textbf{\texttt{generate}} \\
+\midrule
+\texttt{urd\_Latn}$\to$\texttt{hin\_Latn} & \texttt{zero\_shot}                      & 351      & 51.07\% {\scriptsize[47.5, 54.5]} & \textbf{60.00\%} (60/100) \\
+\texttt{urd\_Latn}$\to$\texttt{hin\_Latn} & \texttt{csicl\_direct} (5-step)          & 7{,}040  & 52.89\% {\scriptsize[49.6, 56.2]} & 57.00\% (57/100) \\
+\texttt{urd\_Latn}$\to$\texttt{hin\_Latn} & \texttt{csicl\_bridge} (5-step)          & 7{,}473  & 53.07\% {\scriptsize[49.7, 56.4]} & 58.89\% (53/90) \\
+\texttt{urd\_Latn}$\to$\texttt{hin\_Latn} & \texttt{csicl\_direct\_2step} (Ur$\to$En)& 3{,}231  & \textbf{53.56\%} {\scriptsize[50.2, 56.8]} & 52.00\% (52/100) \\
+\texttt{urd\_Latn}$\to$\texttt{hin\_Latn} & \texttt{csicl\_direct\_3step} (0/50/100) & 4{,}517  & 52.84\% {\scriptsize[49.6, 56.2]} & 57.00\% (57/100) \\
+\texttt{urd\_Latn}$\to$\texttt{hin\_Latn} & \texttt{csicl\_bridge\_3step} (Ur$\to$Hi$\to$En) & 4{,}709 & 53.20\% {\scriptsize[49.8, 56.5]} & 54.00\% (54/100) \\
+\midrule
+\texttt{urd\_Latn}$\to$\texttt{hin\_Deva} & \texttt{csicl\_bridge\_3step}            & 6{,}531  & 52.44\% {\scriptsize[49.1, 55.6]} & 48.00\% (48/100) \\
+\texttt{urd\_Latn}$\to$\texttt{hin\_Deva} & \texttt{csicl\_bridge\_5step}            & 11{,}064 & 51.24\% {\scriptsize[48.0, 54.5]} & 52.73\% (29/55) \\
+\midrule
+\texttt{urd\_Arab}$\to$\texttt{hin\_Deva} & \texttt{zero\_shot}                      & 490      & \textbf{77.20\%} {\scriptsize[74.0, 80.1]} & 69.00\% (69/100) \\
+\texttt{urd\_Arab}$\to$\texttt{hin\_Deva} & \texttt{csicl\_direct} (5-step)          & 8{,}877  & 76.49\% {\scriptsize[73.6, 79.3]} & 73.00\% (73/100) \\
+\texttt{urd\_Arab}$\to$\texttt{hin\_Deva} & \texttt{csicl\_bridge} (5-step)          & 12{,}100 & 75.64\% {\scriptsize[72.6, 78.5]} & \textbf{74.29\%} (26/35) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+On \texttt{urd\_Latn}, compact 2/3-step prompts cut token count by 37\%--54\% with minimal change in \texttt{score} mode (52.84\%--53.56\%). In \texttt{generate} mode on the first 100 questions, 5-step \texttt{csicl\_bridge} and \texttt{csicl\_direct} tie exactly at 58.89\% (paired $n{=}90$, $p{=}1.000$), and generative \texttt{zero\_shot} (60/100) is not significantly different from \texttt{score}-mode \texttt{zero\_shot} on the same 100 items (55/100; $+5.0$ pts, McNemar $p{=}0.383$). Cross-script \texttt{hin\_Deva} generation drops to 48.0\%--52.7\% (12.7\% unparsed on 5-step). On \texttt{urd\_Arab}, generative \texttt{zero\_shot} (69.0\%) falls below \texttt{score} mode (77.2\%), and small sample sizes ($n{=}35$--$100$) plus the lack of a generative \texttt{fewshot\_target} control preclude treating the 73\%--74\% ramp scores as a confirmed CSICL gain.
+
+\subsection{Preliminary CSCL Curriculum LoRA Study (\texttt{urd\_Latn})}
+\label{sec:cscl}
+
+We run a single-seed, toy-scale LoRA curriculum experiment ($r{=}16$, $\alpha{=}32$, \texttt{all-linear}, 3 phases $\times$ 60k tokens = 180k tokens / 90 steps over 60 passages) primarily on \texttt{urd\_Latn}$\to$\texttt{hin\_Latn} (plus a high-LR \texttt{ben\_Latn} bridge arm), shown in Table~\ref{tab:cscl}.
+
+\begin{table}[ht]
+\centering
+\small
+\setlength{\tabcolsep}{3.5pt}
+\caption{Preliminary single-seed CSCL LoRA results on all 750 Belebele \texttt{urd\_Latn} test items (\texttt{score} mode). Unless noted as \texttt{ben\_Latn}, the bridge is \texttt{hin\_Latn}. Best per column within each model group is in \textbf{bold}.}
 \label{tab:cscl}
 \begin{tabular}{lcccc}
 \toprule
@@ -80,28 +118,27 @@ We next evaluate continual LoRA training ($r{=}16$, $\alpha{=}32$, \texttt{all-l
 \multicolumn{5}{l}{\textit{\texttt{Qwen/Qwen3-8B} (\texttt{bfloat16})}} \\
 Base (untrained) & 50.67\% {\scriptsize[47.1, 54.3]} & 54.89\% {\scriptsize[51.6, 58.4]} & 52.84\% {\scriptsize[49.6, 56.1]} & 52.98\% {\scriptsize[49.6, 56.3]} \\
 \addlinespace[2pt]
-CSCL \texttt{direct} ($\text{lr}=2\mathrm{e}{-4}$) & 43.87\% {\scriptsize[40.3, 47.2]} & 46.31\% {\scriptsize[42.8, 49.6]} & 44.80\% {\scriptsize[41.2, 48.1]} & 44.71\% {\scriptsize[41.2, 48.0]} \\
-CSCL \texttt{bridge} ($\text{lr}=2\mathrm{e}{-4}$) & 46.40\% {\scriptsize[42.8, 49.9]} & 48.71\% {\scriptsize[45.2, 52.0]} & 49.24\% {\scriptsize[45.9, 52.6]} & 48.27\% {\scriptsize[44.8, 51.5]} \\
-CSCL \texttt{mono} ($\text{lr}=2\mathrm{e}{-4}$)   & 48.27\% {\scriptsize[44.7, 51.7]} & 50.67\% {\scriptsize[47.1, 54.1]} & 48.93\% {\scriptsize[45.4, 52.3]} & 47.91\% {\scriptsize[44.4, 51.3]} \\
+CSCL \texttt{direct} ($\text{lr}=2\mathrm{e}{-4}$)           & 43.87\% {\scriptsize[40.3, 47.2]} & 46.31\% {\scriptsize[42.8, 49.6]} & 44.80\% {\scriptsize[41.2, 48.1]} & 44.71\% {\scriptsize[41.2, 48.0]} \\
+CSCL \texttt{bridge} (\texttt{hin\_Latn}, $2\mathrm{e}{-4}$) & 46.40\% {\scriptsize[42.8, 49.9]} & 48.71\% {\scriptsize[45.2, 52.0]} & 49.24\% {\scriptsize[45.9, 52.6]} & 48.27\% {\scriptsize[44.8, 51.5]} \\
+CSCL \texttt{bridge} (\texttt{ben\_Latn}, $2\mathrm{e}{-4}$) & 48.40\% {\scriptsize[44.9, 51.9]} & 51.78\% {\scriptsize[48.4, 55.1]} & 51.60\% {\scriptsize[48.1, 55.0]} & 51.02\% {\scriptsize[47.7, 54.4]} \\
+CSCL \texttt{mono} ($\text{lr}=2\mathrm{e}{-4}$)             & 48.27\% {\scriptsize[44.7, 51.7]} & 50.67\% {\scriptsize[47.1, 54.1]} & 48.93\% {\scriptsize[45.4, 52.3]} & 47.91\% {\scriptsize[44.4, 51.3]} \\
 \addlinespace[2pt]
-CSCL \texttt{direct} ($\text{lr}=2\mathrm{e}{-5}$) & 54.53\% {\scriptsize[50.9, 58.0]} & 57.73\% {\scriptsize[54.4, 61.2]} & 56.04\% {\scriptsize[52.8, 59.3]} & \textbf{56.00\%} {\scriptsize[52.7, 59.4]} \\
-CSCL \texttt{bridge} ($\text{lr}=2\mathrm{e}{-5}$) & \textbf{54.67\%} {\scriptsize[51.1, 58.3]} & 57.02\% {\scriptsize[53.6, 60.4]} & 55.38\% {\scriptsize[52.2, 58.6]} & 55.29\% {\scriptsize[52.0, 58.6]} \\
-CSCL \texttt{mono} ($\text{lr}=2\mathrm{e}{-5}$)   & 54.27\% {\scriptsize[50.8, 57.7]} & \textbf{57.82\%} {\scriptsize[54.5, 61.2]} & \textbf{56.18\%} {\scriptsize[52.9, 59.5]} & 55.33\% {\scriptsize[52.0, 58.7]} \\
+CSCL \texttt{direct} ($\text{lr}=2\mathrm{e}{-5}$)           & 54.53\% {\scriptsize[50.9, 58.0]} & 57.73\% {\scriptsize[54.4, 61.2]} & 56.04\% {\scriptsize[52.8, 59.3]} & \textbf{56.00\%} {\scriptsize[52.7, 59.4]} \\
+CSCL \texttt{bridge} (\texttt{hin\_Latn}, $2\mathrm{e}{-5}$) & \textbf{54.67\%} {\scriptsize[51.1, 58.3]} & 57.02\% {\scriptsize[53.6, 60.4]} & 55.38\% {\scriptsize[52.2, 58.6]} & 55.29\% {\scriptsize[52.0, 58.6]} \\
+CSCL \texttt{mono} ($\text{lr}=2\mathrm{e}{-5}$)             & 54.27\% {\scriptsize[50.8, 57.7]} & \textbf{57.82\%} {\scriptsize[54.5, 61.2]} & \textbf{56.18\%} {\scriptsize[52.9, 59.5]} & 55.33\% {\scriptsize[52.0, 58.7]} \\
 \midrule
 \multicolumn{5}{l}{\textit{\texttt{Qwen/Qwen3-0.6B} (toy-scale reference, $\text{lr}=2\mathrm{e}{-4}$)}} \\
 Base (untrained) & \textbf{30.40\%} {\scriptsize[27.1, 33.9]} & 28.58\% {\scriptsize[25.9, 31.2]} & 26.00\% {\scriptsize[23.7, 28.3]} & 25.20\% {\scriptsize[22.9, 27.6]} \\
 CSCL \texttt{direct} & 23.20\% {\scriptsize[20.3, 26.3]} & 28.53\% {\scriptsize[25.6, 31.6]} & 29.02\% {\scriptsize[26.5, 31.3]} & \textbf{28.53\%} {\scriptsize[26.3, 30.7]} \\
-CSCL \texttt{bridge} & 26.80\% {\scriptsize[23.7, 29.9]} & \textbf{29.38\%} {\scriptsize[26.5, 32.1]} & \textbf{29.07\%} {\scriptsize[26.3, 31.8]} & 28.00\% {\scriptsize[25.4, 30.7]} \\
+CSCL \texttt{bridge} (\texttt{hin\_Latn}) & 26.80\% {\scriptsize[23.7, 29.9]} & \textbf{29.38\%} {\scriptsize[26.5, 32.1]} & \textbf{29.07\%} {\scriptsize[26.3, 31.8]} & 28.00\% {\scriptsize[25.4, 30.7]} \\
+CSCL \texttt{bridge} (\texttt{ben\_Latn}) & 28.40\% {\scriptsize[25.2, 31.6]} & 29.47\% {\scriptsize[26.5, 32.3]} & 29.69\% {\scriptsize[26.8, 32.5]} & 29.07\% {\scriptsize[26.2, 31.8]} \\
 CSCL \texttt{mono}   & 24.00\% {\scriptsize[20.9, 27.2]} & 28.09\% {\scriptsize[25.9, 30.3]} & 26.40\% {\scriptsize[23.4, 29.5]} & 25.91\% {\scriptsize[23.3, 28.7]} \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\paragraph{Key CSCL findings.}
-\begin{enumerate}
-    \item \textbf{Learning rate is critical for continual LoRA on 8B:} At $\text{lr}=2\times 10^{-4}$, raw passage continuation over 60 repeated passages caused QA-format drift below the base model (dropping \texttt{zero\_shot} from 50.67\% to 43.87\%--48.27\%). Simply lowering the learning rate $10\times$ to $\text{lr}=2\times 10^{-5}$ eliminated catastrophic forgetting and \textbf{improved \texttt{Qwen3-8B} by +2.1 to +4.0 points across every single condition and arm}, lifting \texttt{zero\_shot} from 50.67\% to \textbf{54.67\%} (\texttt{bridge}) and \texttt{fewshot\_target} from 54.89\% to \textbf{57.82\%} (\texttt{mono}) / \textbf{57.73\%} (\texttt{direct}).
-    \item \textbf{Bridge vs.\ direct dynamics:} Under aggressive adaptation ($\text{lr}=2\times 10^{-4}$), \texttt{cscl\_bridge} consistently outperformed \texttt{cscl\_direct} across all four evaluation conditions by \textbf{+2.40 to +4.44 points} on \texttt{Qwen3-8B} (and +3.60 points zero-shot on \texttt{0.6B}), indicating that bridging through a closely related Indo-Aryan language causes less representational disruption than direct Urdu$\leftrightarrow$English mixing. At $\text{lr}=2\times 10^{-5}$, \texttt{bridge} achieves the highest \texttt{zero\_shot} accuracy (54.67\%, +4.00 over base), while all three arms (\texttt{direct}, \texttt{bridge}, \texttt{mono}) perform within $\sim$0.8 points of each other across conditions—suggesting that at 180k tokens, domain/script exposure to Romanized Urdu accounts for most of the gain, and larger parallel corpora are needed to separate curriculum arms cleanly.
-\end{enumerate}
+\paragraph{Key CSCL findings (null for bridging).}
+At $\text{lr}=2\mathrm{e}{-4}$, all 8B arms dropped below the untrained base (reflecting less forgetting for \texttt{bridge} and \texttt{mono} than \texttt{direct}, not a gain over base). At $\text{lr}=2\mathrm{e}{-5}$, all three arms improved over base by +2.1 to +4.0 points in this single-seed run; however, \texttt{mono} (no code-switching) matched or edged out both \texttt{direct} and \texttt{bridge}, and \texttt{bridge} was $+0.14$ points over \texttt{direct} on \texttt{zero\_shot} but $-0.66$ to $-0.71$ points behind on the other three conditions. Thus, the +2--4 point gain appears driven by target-domain/script exposure rather than code-switching or bridging, making our preliminary CSCL result a null for bridging as well.
 
-\subsection{Note on Native-Script Bridge (\texttt{hin\_Deva}) Alignment}
-An initial attempt to evaluate a cross-script Devanagari Hindi bridge (\texttt{urd\_Latn} $\rightarrow$ \texttt{hin\_Deva} $\rightarrow$ \texttt{eng\_Latn}, job \texttt{76108}) revealed a row-ordering mismatch at row~460 between \texttt{urd\_Latn} and \texttt{hin\_Deva} in \texttt{facebook/belebele} (caught by our dataset alignment check). Aligning Belebele splits by \texttt{(link, question\_number)}—recently merged into \texttt{main}—resolves this and enables controlled Romanized vs.\ native-script bridge comparisons as immediate follow-up work.
+\paragraph{Limitations.}
+Our findings are scoped to a single primary model (\texttt{Qwen3-8B}), a single prompt template and rule-based monotone chunk mixer, and \texttt{score}-mode evaluation where both cross-script bridging and \texttt{fewshot\_target} comparisons are confounded with prompt length. CSCL was tested on a single primary triple (\texttt{urd\_Latn}$\to$\texttt{hin\_Latn}), one training seed, and a 60-passage (180k-token) budget. Testing additional model families, length-matched prompts, multi-seed CSCL across more triples (e.g., \texttt{sin\_Latn}), and larger parallel corpora remains future work.

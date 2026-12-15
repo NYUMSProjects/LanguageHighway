@@ -4,6 +4,5 @@ __pycache__/
 .DS_Store
 # run outputs (metrics, predictions, LoRA adapters) stay local
 results/
-# built CSCL corpora (derived from gated IN22; rebuild with python -m highway.extra_corpus build)
-data/extra/
 *.env*
+data/*
