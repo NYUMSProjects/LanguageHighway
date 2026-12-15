@@ -1,0 +1,46 @@
+# Experiment 2: Romanized Urdu bridged via Native Devanagari Hindi (hin_Deva)
+run_name: urd_hin_deva
+target: urd_Latn
+bridge: hin_Deva
+english: eng_Latn
+
+split:
+  n_pool_passages: 24
+  n_train_passages: 60
+  seed: 0
+
+csicl:
+  model: Qwen/Qwen3-8B
+  chat_template_kwargs: {enable_thinking: false}
+  mode: score
+  max_new_tokens: 2048
+  n_shots: 5
+  n_resamples: 3
+  demo_seed: 42
+  chunk_words: 6
+  limit: null
+  n_boot: 2000
+  baseline: csicl_direct
+  conditions:
+    csicl_direct:
+      instruction: "Let's gradually translate this {target} query into {english}, then think in {english}, and finally answer the question."
+      steps:
+        - [target, english, 0]
+        - [target, english, 0.25]
+        - [target, english, 0.5]
+        - [target, english, 0.75]
+        - [target, english, 1]
+    csicl_bridge_deva_3step:
+      instruction: "Translate this {target} query into {bridge} (Devanagari script) and then into {english}, then think in {english}, and finally answer the question."
+      steps:
+        - [target, bridge, 0]
+        - [bridge, english, 0]
+        - [bridge, english, 1]
+    csicl_bridge_deva_5step:
+      instruction: "Let's gradually translate this {target} query into {bridge} (Devanagari script) and then into {english}, then think in {english}, and finally answer the question."
+      steps:
+        - [target, bridge, 0]
+        - [target, bridge, 0.5]
+        - [bridge, english, 0]
+        - [bridge, english, 0.5]
+        - [bridge, english, 1]
