@@ -4,7 +4,5 @@ __pycache__/
 .DS_Store
 # run outputs (metrics, predictions, LoRA adapters) stay local
 results/
-
-# NYU Burst CLI (separate repo; holds login state)
-NYU-burst-OOD-connect-for-agents/
-docs/csicl_score_qwen3-8b_results.csv
+*.env*
+data/*

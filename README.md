@@ -2,9 +2,11 @@
 
 Does stopping at a related, better-supported **bridge language** help code-switching carry a
 low-resource South Asian language to English? Target **Urdu**, romanized (`urd_Latn`), on
-Belebele, with two bridges: **Hindi** (`hin_Latn`, close to Urdu; `configs/urd_hin.yaml`) and
-**Bengali** (`ben_Latn`, farther; `configs/urd_ben.yaml`). The two configs differ only in the
-bridge, so both bridges are scored on the same questions with the same demonstrations.
+Belebele, with three bridges: **Hindi** (`hin_Latn`, close to Urdu; `configs/urd_hin.yaml`),
+**Bengali** romanized (`ben_Latn`, farther; `configs/urd_ben.yaml`) and **Bengali** in its own
+script (`ben_Beng`; `configs/urd_ben_beng.yaml`), which changes only the bridge's script. The
+configs differ only in the bridge, so all bridges are scored on the same questions with the same
+demonstrations.
 
 Two pipelines share one data split, one code-switching mixer and one evaluation:
 
@@ -54,6 +56,22 @@ python -m highway.cscl --config configs/urd_hin.yaml --arm direct
 Compare each arm with the untrained model: `python -m highway.csicl --config configs/urd_hin.yaml
 --model Qwen/Qwen3-0.6B --conditions zero_shot`. Training uses only Belebele passages in the
 `cscl-train` part of the split, never test or demo passages.
+
+**More training text.** 60 Belebele passages are too few: at 60k tokens per phase each is seen
+about 5-10 times per phase. `highway/extra_corpus.py` builds an n-way parallel corpus from IN22
+(IndicTrans2's benchmark, CC-BY-4.0, gated on Hugging Face: request access first), drops sentences
+that share a word 8-gram with any Belebele item, and romanizes Urdu, Hindi and Bengali with a
+Belebele word lexicon (demo-pool and CSCL-train passages only) plus IndicXlit (`pip install
+ctranslate2`). Evaluation stays on the Belebele test set.
+
+```bash
+python -m highway.extra_corpus check-romanizer          # spelling vs Belebele's own romanization
+python -m highway.extra_corpus build --out data/extra/in22.jsonl
+python -m highway.cscl --config configs/urd_hin.yaml --arm bridge \
+  --extra-corpus data/extra/in22.jsonl --lr 5e-5 --lr-schedule linear --out results/urd_hin/cscl_bridge_in22
+```
+
+`train_meta.json` records how many documents each passage produced per phase.
 
 ## Run on the HPC (Torch)
 
@@ -107,10 +125,19 @@ Each run writes to `results/<run_name>/<run>/`:
 ## Another language pair
 
 Copy `configs/urd_hin.yaml` and change `run_name`, `target` and `bridge` to any Belebele variant
-codes (romanized: `hin_Latn`, `urd_Latn`, `ben_Latn`, `npi_Latn`, `sin_Latn`). Ramps and arms name
-languages by role (`target`, `bridge`, `english`), so they need no edits. Keep `split` and the seeds
+codes (romanized: `hin_Latn`, `urd_Latn`, `ben_Latn`, `npi_Latn`, `sin_Latn`; native script, e.g.
+`ben_Beng`). Ramps and arms name
+languages by role (`target`, `bridge`, `english`), so they need no edits; instructions and step labels
+take the language's name from `LANG_NAMES` in `highway/data.py`, and a code missing there stops the
+run. Keep `split` and the seeds
 unchanged to stay comparable with the other pairs. Variants are matched by question, not by row:
-`ben_Latn` lists the same 900 questions in a different order, and `Item.idx` follows English's order.
+`ben_Latn` and `asm_Beng` list the same 900 questions in a different order, and `Item.idx` follows
+English's order.
+
+Candidate targets for the Bengali bridge: `configs/ory_ben_beng.yaml` (Odia, `ory_Orya`) and
+`configs/asm_ben_beng.yaml` (Assamese, `asm_Beng`, same script as Bengali). Belebele has them in
+native script only, so the bridge is `ben_Beng`. Screen them first on the conditions that do not use
+the bridge: `python -m highway.csicl --config configs/ory_ben_beng.yaml --conditions zero_shot fewshot_target`.
 
 To compare two runs question by question (e.g. Hindi vs Bengali bridge):
 `python -m highway.metrics <run folder> <run folder> --baseline urd_hin:csicl_bridge`.
@@ -119,14 +146,17 @@ To compare two runs question by question (e.g. Hindi vs Bengali bridge):
 
 ```
 configs/urd_hin.yaml   split, CSICL conditions, CSCL arms (bridge Hindi)
-configs/urd_ben.yaml   the same, bridge Bengali
+configs/urd_ben.yaml   the same, bridge Bengali (romanized)
+configs/urd_ben_beng.yaml the same, bridge Bengali (Bengali script)
+configs/ory_ben_beng.yaml, asm_ben_beng.yaml  candidate targets Odia, Assamese; bridge Bengali (script)
 highway/data.py        Belebele loading, alignment checks, passage-level split, demo sampling
 highway/mixing.py      rule-based code-switching and ramps
 highway/backends.py    Hugging Face backend: cached demo prefix, letter scoring, generation
 highway/csicl.py       prompting pipeline (entry point)
 highway/cscl.py        training pipeline (entry point)
+highway/extra_corpus.py extra CSCL text: IN22, overlap filter, romanization (entry point)
 highway/metrics.py     accuracy, paired gains, bootstrap CIs, cross-run comparison
-tests/test_pipeline.py split, mixer, cache and Hindi-vs-Bengali comparability checks
+tests/test_pipeline.py split, mixer, cache, bridge comparability, LR schedule, extra corpus
 ```
 
 Tests: `python -m pytest tests -q` (add `-k "not cached"` to skip the one that loads a model).
