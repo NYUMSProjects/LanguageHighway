@@ -33,11 +33,15 @@ LANG_NAMES = {
     "guj_Gujr": "Gujarati",
     "pan_Guru": "Punjabi",
     "asm_Beng": "Assamese",
+    "ory_Orya": "Odia",
 }
 
 
 def lang_name(code: str) -> str:
-    return LANG_NAMES.get(code, code)
+    """Display name of a Belebele code. Unknown codes fail, so a prompt never says "this ory_Orya query"."""
+    if code not in LANG_NAMES:
+        raise KeyError(f"no display name for {code}: add it to LANG_NAMES in highway/data.py")
+    return LANG_NAMES[code]
 
 
 @dataclass
